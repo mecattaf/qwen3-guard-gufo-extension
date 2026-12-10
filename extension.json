@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "name": "qwen3_guard",
+  "version": "0.1.0",
+  "api_version": ">= 0.3.76",
+  "entry": "qwen3_guard_register",
+  "registration_target": "gufo_qwen3_guard",
+  "depends": [],
+  "platforms": [
+    "linux"
+  ],
+  "providers": [
+    {
+      "id": "qwen3guard-gen",
+      "capability": "decision",
+      "keys": [
+        "safetensors:qwen3_guard_gen"
+      ],
+      "model_ids": [
+        "qwen3guard-gen-0.6b"
+      ],
+      "target": "gufo_qwen3_guard_runtime",
+      "entry": "qwen3_guard_gen_provider_register",
+      "serving": {
+        "hip": false
+      }
+    },
+    {
+      "id": "qwen3guard-stream",
+      "capability": "decision",
+      "keys": [
+        "safetensors:qwen3_guard_stream"
+      ],
+      "model_ids": [
+        "qwen3guard-stream-0.6b"
+      ],
+      "target": "gufo_qwen3_guard_runtime",
+      "entry": "qwen3_guard_stream_provider_register",
+      "serving": {
+        "hip": false
+      }
+    }
+  ],
+  "options": [
+    {
+      "name": "--guard-backend",
+      "type": "string",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-gen",
+        "qwen3guard-stream"
+      ],
+      "help": "Backbone backend: cpu (default; hip and npu are planned and not in this release)"
+    },
+    {
+      "name": "--guard-threads",
+      "type": "integer",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-gen",
+        "qwen3guard-stream"
+      ],
+      "help": "CPU backend worker threads (default: hardware threads, at most 16)"
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen3guard-gen-0.6b",
+      "provider": "qwen3guard-gen",
+      "license": "apache-2.0",
+      "description": "Qwen3Guard-Gen-0.6B, official BF16 safetensors",
+      "components": [
+        {
+          "role": "weights",
+          "option": "--model",
+          "install": "required",
+          "entry": ".",
+          "source": {
+            "hf": "Qwen/Qwen3Guard-Gen-0.6B",
+            "revision": "fada3b2f655b89601929198343c94cd2f64d93cc"
+          },
+          "include": [
+            "LICENSE",
+            "README.md",
+            "config.json",
+            "generation_config.json",
+            "merges.txt",
+            "model.safetensors",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qwen3guard-stream-0.6b",
+      "provider": "qwen3guard-stream",
+      "license": "apache-2.0",
+      "description": "Qwen3Guard-Stream-0.6B, official BF16 safetensors",
+      "components": [
+        {
+          "role": "weights",
+          "option": "--model",
+          "install": "required",
+          "entry": ".",
+          "source": {
+            "hf": "Qwen/Qwen3Guard-Stream-0.6B",
+            "revision": "74e1479150e9029d6778993f00491108323bb6f8"
+          },
+          "include": [
+            "LICENSE",
+            "README.md",
+            "config.json",
+            "generation_config.json",
+            "merges.txt",
+            "model.safetensors",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.json"
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": {
+    "gufo_qwen3_guard": {
+      "requires": []
+    },
+    "gufo_qwen3_guard_backbone": {
+      "requires": []
+    },
+    "gufo_qwen3_guard_runtime": {
+      "requires": []
+    },
+    "qwen3_guard_backbone_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_prompt_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_answer_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_probe_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_gen_parity_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    }
+  },
+  "licenses": [
+    "LICENSE"
+  ],
+  "production_paths": {
+    "include": [
+      "src/**/*.cpp",
+      "src/**/*.hpp",
+      "extension.*",
+      "models.lock.json"
+    ],
+    "exclude": [
+      "tests/",
+      "tools/",
+      "docs/"
+    ]
+  },
+  "docs": {
+    "title": "Qwen3Guard 0.6B (Gen and Stream)",
+    "inputs": "BF16 safetensors; prompts or conversations to safety verdicts",
+    "guide": "README.md"
+  },
+  "tests": [
+    {
+      "target": "qwen3_guard_backbone_test",
+      "ctest": "qwen3_guard\\.backbone"
+    },
+    {
+      "target": "qwen3_guard_prompt_test",
+      "ctest": "qwen3_guard\\.prompt"
+    },
+    {
+      "target": "qwen3_guard_answer_test",
+      "ctest": "qwen3_guard\\.answer"
+    },
+    {
+      "target": "qwen3_guard_probe_test",
+      "ctest": "qwen3_guard\\.probe"
+    },
+    {
+      "target": "qwen3_guard_gen_parity_test",
+      "ctest": "qwen3_guard\\.gen_parity"
+    }
+  ],
+  "test_labels": [
+    "qwen3_guard"
+  ]
+}
