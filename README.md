@@ -31,7 +31,7 @@ risky tokens in a row, so a proxy can stop a bad reply early.
 | `qwen3guard-gen-0.6b` on the CPU | works; matches transformers (below) |
 | `qwen3guard-gen-0.6b` on the GPU (HIP, gfx1151) | written and compiled, **never run**: gufo's in-tree `qwen3_reranker` engine and kernels, adapted ([docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run) |
 | `qwen3guard-stream-0.6b` on the CPU | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
-| `qwen3guard-stream-0.6b` on the NPU (XDNA, `--npu`) | written and compiled, **never run**: lfm3's NPU backbone on gufo's `Q8Gemm` and `BfpGemm` programs. Its number formats, computed on the CPU, are compared with the CPU backend in [docs/QUALITY.md](docs/QUALITY.md) (emulated (format-level), not device); [docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run |
+| `qwen3guard-stream-0.6b` on the NPU (XDNA, `--npu`) | written and compiled, **never run**: lfm3's NPU backbone on gufo's `Q8Gemm` program (BF16 weights as two Q8_0 planes; `BfpGemm` is wired in but not the default). Its number formats, computed on the CPU, are compared with the CPU backend in [docs/QUALITY.md](docs/QUALITY.md) (emulated (format-level), not device); [docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run |
 | A proxy that attaches Stream to a chat model's replies | not part of this repository; the contract it uses is below |
 
 Labels used here and in [docs/STATUS.md](docs/STATUS.md): *compiled*,
@@ -53,6 +53,14 @@ the token ids, every risk and category, and every debounced flag are
 identical, and probabilities differ by at most 3.6e-6. Pushing the same
 reply in other splits (byte by byte, mid-word, mid-character) gives
 bit-identical results (cpu-tested; [docs/QUALITY.md](docs/QUALITY.md)).
+
+The NPU backend for Stream has not run on an NPU. Its default number
+format (the BF16 weights as two Q8_0 planes for every product) was computed
+on the CPU as gufo's NPU programs define it and passed gate 4 against the
+CPU backend on the same 60 conversations: every risk label equal, every
+flag equal, probabilities within 0.0015. Emulated (format-level), not
+device: the NPU's own arithmetic is checked only when one is available
+([docs/QUALITY.md](docs/QUALITY.md)).
 
 ### Speed
 
@@ -312,7 +320,8 @@ label tokens' logits on the GPU. It keeps no K/V between calls, so decoding
 the categories re-runs the conversation for every new token (fine for the
 short answer; a K/V decode kernel is a follow-up). Stream has an NPU
 backend (written and compiled, never run on an NPU): every matrix product
-runs on gufo's NPU programs, in Q8_0 or block floating point, while norms,
+runs on gufo's NPU programs (by default Q8Gemm, the BF16 weights as two
+Q8_0 planes), while norms,
 rotary positions, attention and the K/V cache stay on the host as in the CPU
 backend. Stream adds
 two small head stacks on the backbone's last hidden row, a K/V cache per

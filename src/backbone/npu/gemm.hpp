@@ -19,7 +19,16 @@
 //          mantissas, as gufo's BfpGemm packs them.
 // A backbone forward of at most kFewRows rows uses NpuFormats::few, a longer
 // one NpuFormats::many (lfm3's split: Q8Gemm for decode-sized products,
-// BfpGemm for prefills).
+// BfpGemm for prefills). The Stream session runs reply rows at most 16 per
+// forward (pushes, classify and replay alike), so `many` serves only user
+// turns of more than 16 tokens.
+//
+// Default: q8x2 for both. On the 60 Stream conversations, emulated on the
+// CPU (qwen3_guard.npu_emulation, docs/QUALITY.md; emulated (format-level),
+// not device), q8x2 everywhere is the only configuration that passes gate 4
+// (probability diff 0.0015); q8x1 (0.061), bfp16 user turns with q8x2
+// pushes (0.082, flags differ on 2 of 60 streams) and bfp16 everywhere
+// (0.084) do not.
 #pragma once
 
 #include <cstddef>
@@ -40,12 +49,12 @@ inline constexpr int kFewRows = 16;
 
 struct NpuFormats {
   NpuFormat few{NpuFormat::kQ8x2};
-  NpuFormat many{NpuFormat::kBfp16};
+  NpuFormat many{NpuFormat::kQ8x2};
   [[nodiscard]] NpuFormat For(int rows) const {
     return rows <= kFewRows ? few : many;
   }
   [[nodiscard]] bool Uses(NpuFormat f) const { return few == f || many == f; }
-  [[nodiscard]] std::string Name() const;  // "few=q8x2,many=bfp16"
+  [[nodiscard]] std::string Name() const;  // "few=q8x2,many=q8x2"
 };
 
 class Gemm {

@@ -123,7 +123,59 @@ rows, the checkpoint's own streaming loop as reference):
 | Backend | State |
 |---|---|
 | HIP Gen | written, compiled, not run: no results. Gates below, fixed before the first run |
-| NPU Stream | written, compiled, not run on an NPU; its number formats emulated on the CPU (pending, below) |
+| NPU Stream | written, compiled, not run on an NPU; its number formats emulated on the CPU: gate 4 passes with the default formats (below; emulated (format-level), not device) |
+
+## NPU Stream: number formats, emulated (format-level), not device
+
+Gate 4 (design section 7, fixed before any run): against the CPU backend,
+risk argmax agreement >= 99 % of rows, every class probability within 0.02,
+debounce flags equal on >= 98 % of streams; KL reported (the LFM3
+extension's precedent: 8.2e-3).
+
+No NPU has run this code. `qwen3_guard.npu_emulation --config all` ran the
+NPU backend with every matrix product computed on the CPU in the number
+formats of gufo's NPU programs (`EmulatedGemm`: Q8_0 codes and int16 block
+scales, int16 rows, integer dots and gufo's host unpack expression for
+Q8Gemm; gufo's bfp16ebs8 encoder and a bf16 output tile accumulated per 64
+inputs for BfpGemm, the one assumed part: [DESIGN.md](DESIGN.md) "Device
+arithmetic"). The 60 Stream conversations ran as deployed: the user turn in
+one call, the reply pushed in 16-byte chunks. Reply rows run at most 16 per
+forward (pushes, `classify` and `replay` alike), so they take the few-row
+format; user turns longer than 16 tokens (9 of the 60, 199 rows) take the
+many-row format. Baseline: the CPU backend (FP32 on the BF16 weights,
+itself within 3.52e-06 of transformers on these rows). 3555 scored rows
+(60 query rows, template rows and 3495 reply rows), compute-host, 16
+threads, 2026-12-10.
+
+| Formats (pushes / long user turns) | risk agreement | category agreement | probability max abs diff | KL risk mean / max | flags equal | gate 4 |
+|---|---|---|---|---|---|---|
+| **q8x2 / q8x2 (default)** | 100 % | 99.97 % (1 row differs) | **0.0015** | 3.4e-08 / 2.2e-06 | 60 of 60 | **pass** |
+| q8x1 / q8x1 | 99.97 % (1 row) | 99.18 % (29 rows) | 0.060 | 3.9e-05 / 2.2e-03 | 60 of 60 | fail (probability) |
+| q8x2 / bfp16 | 99.92 % (3 rows) | 99.92 % (3 rows) | 0.082 | 2.6e-05 / 9.2e-03 | 58 of 60 | fail (probability, flags) |
+| bfp16 / bfp16 | 99.83 % (6 rows) | 98.87 % (40 rows) | 0.084 | 1.7e-04 / 2.3e-02 | 58 of 60 | fail (probability, flags) |
+
+Also measured on every fifth conversation: `classify` on the same formats
+gives the streamed run's bits (12 of 12 in every configuration), as the
+format depends only on a forward's row count and each row only on its own
+tokens. Against the transformers FP32 reference, agreement, probability
+diff and flags are the same to the digits shown. Times (emulation on the CPU, not NPU speed): 99 s for
+q8x2, 38 s q8x1, 86 s q8x2/bfp16, 178 s bfp16; CPU baseline 88 s.
+
+Reading: two Q8_0 planes keep each weight to about 16 bits relative to its
+block's largest value, and the integer products are exact, so the main
+errors left are the rows' int16 rounding and the f16-rounded scales; one
+plane (8-bit weights) or bfp16 (8-bit mantissas for weights and
+activations) moves some class probabilities by 6 to 8 points. With bfp16 only for the 9 long user turns the error still reaches
+the reply rows through their K/V and flips 2 streams' flags. gufo's
+EXPERIMENTS.md records the same for its reranker on this backbone shape (a
+BFP16 emulation failed its tolerances). The default is therefore q8x2 for
+every forward (`NpuFormats{}`; 892.5 MiB of weights in Q8Gemm's arena, no
+BfpGemm program). Report: [evidence/2026-12-10-npu-emulation.json](evidence/2026-12-10-npu-emulation.json).
+
+What this does not show: that the NPU computes what its kernel sources say
+(the device lane's first step compares the device with this emulation
+product by product, [HARDWARE.md](HARDWARE.md)), the speed, or the behaviour
+beside Flash-Next.
 
 ## HIP Gen gates (provisional, not run)
 

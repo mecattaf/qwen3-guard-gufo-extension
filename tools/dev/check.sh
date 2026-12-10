@@ -7,7 +7,9 @@ fail=0
 bad() { echo "check: $*"; fail=1; }
 
 # No process launching, downloads or build-time fetching in shipped code.
-if grep -rnE '\b(system|popen|execv|execl|fork)\s*\(' src; then bad "process launching in src/"; fi
+# Comment lines are skipped (the HIP donor's comments say "the memory system (...)").
+if grep -rnE '\b(system|popen|execv|execl|execvp|fork|posix_spawn|dlopen)\s*\(' src |
+   grep -vE '^[^:]+:[0-9]+:\s*(//|\*)'; then bad "process launching in src/"; fi
 if grep -rnE 'getenv\s*\(' src; then bad "getenv in src/ (tests only)"; fi
 if grep -rnE 'execute_process|FetchContent|file\s*\(\s*DOWNLOAD' extension.cmake; then
   bad "build-time process or download in extension.cmake"

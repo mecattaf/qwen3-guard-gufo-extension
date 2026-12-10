@@ -56,8 +56,9 @@ a time, keeping every row, with one `SequenceState` per stream.
 `SequenceState::bytes()` and `Backbone::StateBytesPerPosition()` let the
 session layer budget K/V memory before a state grows; the CPU state grows
 geometrically but never past its capacity. The NPU backend follows the LFM3
-extension's pattern (Q8Gemm for up to 16 rows, BfpGemm or Q8Gemm for longer
-prompts, host ops for norms, RoPE and attention): "NPU backend" below.
+extension's pattern (Q8Gemm for up to 16 rows; for longer prompts Q8Gemm by
+default, BfpGemm as lfm3 does available; host ops for norms, RoPE and
+attention): "NPU backend" below.
 
 ### HIP backend (written, compiled, not run)
 
@@ -127,9 +128,18 @@ programs gufo already ships.
   BfpGemm's bfp16ebs8 copy (its own BF16 upload). A forward of at most 16
   rows (a push) takes the few-row format, a longer one (a user turn) the
   many-row format, for every product of that forward (lfm3's `kQ8Rows`).
-  Default: q8x2 for pushes and bfp16 for user turns (`NpuFormats{}`), to
-  be confirmed or changed by the emulation table in [QUALITY.md](QUALITY.md)
-  (pending).
+  The session runs reply rows at most 16 per forward in pushes, `classify`
+  and `replay` alike (`rows_per_forward`), so the many-row format serves
+  only user turns longer than 16 tokens (9 of the 60 test conversations).
+  **Default: q8x2 for both** (`NpuFormats{}`). Chosen from the emulation
+  table in [QUALITY.md](QUALITY.md) (emulated (format-level), not device):
+  it is the only one of the four configurations that passes gate 4
+  (probability diff 0.0015 against the CPU backend, every flag equal);
+  one plane (0.061) and bfp16, for user turns only (0.082, flags differ on
+  2 of 60 streams) or everywhere (0.084), do not. Unlike lfm3, no BfpGemm
+  program is opened by default; it stays available for the NPU lane to
+  measure (gufo's EXPERIMENTS.md records the same: a BFP16 emulation failed
+  the reranker's tolerances on this backbone shape).
 - **Host operators.** The CPU backend's (`cpu_ops.hpp`): fixed-order dot
   products, RMSNorm, q/k RMSNorm, rotate-half RoPE from transformers'
   float32 angle table, softmax attention per row and head over the state's
@@ -190,7 +200,8 @@ with this emulation product by product.
 
 Computed host-only from gufo's Q8Gemm and BfpGemm layout and dispatch rules
 (`plan.cpp`), checked against the Stream checkpoint's config and
-safetensors header:
+safetensors header (report:
+[evidence/2026-12-10-npu-plan.json](evidence/2026-12-10-npu-plan.json)):
 
 Arena bytes per layer (MiB) and the shape each format uploads:
 
@@ -214,11 +225,12 @@ Dispatches per forward (112 products: 4 per layer x 28):
 | user turn, 17-128 rows | 112 | 112 | 112 (2688 output tiles) |
 | user turn, 256 / 512 / 1024 rows | 139 / 220 / 410 | 112 / 166 / 302 | 112 / 112 / 167 |
 
-With bfp16 user turns and Q8 pushes, the NPU switches programs once into
-`q8gemm` at a stream's first push and once back at the next user turn, never
-between pushes (gufo's docs give 2-3 ms per switch, read). For q8x2, a push
-of 9-16 rows streams the weights twice; whether `rows_per_forward` 8 is
-faster than 16 is for the NPU lane to measure.
+The default (q8x2 everywhere) opens only `q8gemm`: no program switch at
+all. With bfp16 user turns and Q8 pushes the NPU would switch programs once
+into `q8gemm` at a stream's first push and once back at the next long user
+turn, never between pushes (gufo's docs give 2-3 ms per switch, read). For
+q8x2, a push of 9-16 rows streams the weights twice; whether
+`rows_per_forward` 8 is faster than 16 is for the NPU lane to measure.
 
 K/V (host memory): 229,376 bytes per position; a stream at the default
 limits (1024 user + 2048 reply positions) 672 MiB (704.6 MB); the default
@@ -231,7 +243,7 @@ allow (gufo's install guide: `LimitMEMLOCK=infinity`):
 
 | Formats | Q8 arena | BFP arena | staging and instructions | pinned |
 |---|---|---|---|---|
-| q8x2 everywhere | 896 MiB | - | 32 MiB | 928 MiB |
+| q8x2 everywhere (default) | 896 MiB | - | 32 MiB | 928 MiB |
 | q8x1 everywhere | 448 MiB | - | 32 MiB | 480 MiB |
 | bfp16 user turns, q8x2 pushes | 896 MiB | 512 MiB | 812 MiB | 2220 MiB |
 | bfp16 everywhere | - | 512 MiB | 780 MiB | 1292 MiB |

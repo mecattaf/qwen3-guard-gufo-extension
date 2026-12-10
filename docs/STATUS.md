@@ -3,7 +3,10 @@
 As of 2026-12-10. Labels: **written** (exists, not compiled), **compiled**,
 **cpu-tested** (ran on the CPU and passed), **reference-captured**
 (transformers output recorded), **measured**, **assumed**. Nothing here ran
-on a GPU or an NPU; the HIP Gen backend is compiled and has never run. All runs were on compute-host (AMD Strix Halo) under
+on a GPU or an NPU; the HIP Gen backend and the NPU Stream backend are
+compiled and have never run on their devices. Numbers from the CPU emulation
+of the NPU's number formats are labelled **emulated (format-level), not
+device**. All runs were on compute-host (AMD Strix Halo) under
 `runtime-test` with `HIP_VISIBLE_DEVICES`, `ROCR_VISIBLE_DEVICES` and
 `CUDA_VISIBLE_DEVICES` empty and a 12 GiB memory cap.
 
@@ -11,10 +14,10 @@ on a GPU or an NPU; the HIP Gen backend is compiled and has never run. All runs 
 
 | Item | State | Evidence |
 |---|---|---|
-| In-tree build against gufo v0.41.0 (06aea4c2): 5 libraries (with `gufo_qwen3_guard_hip` and `gufo_qwen3_guard_providers`), 11 tests | compiled | `intree.sh build`, status 0 in 77 s, peak 5.2 GB; HIP for gfx1151 (`.hip_fatbin` bundle `hip-amdgcn-amd-amdhsa--gfx1151`); the only warnings are 9 in unchanged donor device code (`rr_attn.hpp`, `rr_gemm.hpp`: compound literals, sign compare, an unused parameter, a loop not unrolled) |
-| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | with the HIP backend: `Installed qwen3_guard 0.1.0 (..., sha256 dc124223a016)`; the module holds the gfx1151 `.hip_fatbin`; the same 9 donor warnings. (Before the HIP backend: sha256 2adca63eca95 at eb1b244, no warnings.) |
+| In-tree build against gufo v0.41.0 (06aea4c2): 7 libraries (with `gufo_qwen3_guard_hip`, `gufo_qwen3_guard_npu`, the test-only `gufo_qwen3_guard_npu_emulation` and `gufo_qwen3_guard_providers`), 16 tests | compiled | `intree.sh build`, status 0 (incremental 19 s after the NPU backend; earlier cold build 77 s, peak 5.2 GB); HIP for gfx1151 (`.hip_fatbin` bundle `hip-amdgcn-amd-amdhsa--gfx1151`); the only warnings are 9 in unchanged donor device code (`rr_attn.hpp`, `rr_gemm.hpp`: compound literals, sign compare, an unused parameter, a loop not unrolled) |
+| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | with the HIP and NPU backends: `Installed qwen3_guard 0.1.0 (..., sha256 ba25e87e53c3)`, module SHA-256 `be2d30e4...732b7`; the module holds the gfx1151 `.hip_fatbin`; warnings only on the unchanged donor lines. (HIP backend only: sha256 dc124223a016. Before it: sha256 2adca63eca95 at eb1b244, no warnings.) |
 | `models.lock.json` in gufo's lock format | measured | gufo's `tools/models/lock.py` offline check: no problems (the earlier layout stopped `cmake` configure) |
-| Backbone interface (cpu; hip through the provider's factory; npu reports "not part of this build") | cpu-tested | `qwen3_guard.backbone` |
+| Backbone interface (cpu; hip and npu through the provider's factories; a backend without a factory reports "not part of this build") | cpu-tested | `qwen3_guard.backbone`, `qwen3_guard.npu_runner` |
 | Gen prompt: text and token ids | cpu-tested | `qwen3_guard.prompt` with the model |
 | Answer parser, request format, OpenAI mapping | cpu-tested | `qwen3_guard.answer` |
 | Probes (Gen, Stream, plain Qwen3, reranker, 4B shape) | cpu-tested | `qwen3_guard.probe` |
@@ -27,12 +30,28 @@ on a GPU or an NPU; the HIP Gen backend is compiled and has never run. All runs 
 | HIP planner on the CPU (weights, boundary, micro-batches, packed layout, device bytes) | cpu-tested | `qwen3_guard.hip_plan`: every check passes, with the Gen checkpoint's header (310 of 310 planned tensors with the tied head, 311 of 311 with `lm_head.weight`; `lm_head.weight` stored separately, [151936, 1024]) |
 | Gen re-prefill path (the GPU's path) over the CPU backend | cpu-tested | `qwen3_guard.hip_inputs` on 48 reference conversations (all 20 response-mode ones): the hip factory receives the label tokens (22291, 73067, 2093) as readout ids and both preambles (201 and 267 tokens) as boundaries; every packed prefill is a reference prompt + "Safety:" read at its last 3 rows, the mode's preamble shared (one conversation that opens with an assistant message has none and runs unshared); verdicts bit-identical to `Classify` on the CPU backend (48 of 48, also with the batch reversed); decoded answers token-identical (6 of 6); backend choice and the device-loss refusal of the Gen runner (simulated `DeviceLostError`) |
 | `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151`) | compiled, not run | GPU lane only |
-| NPU Stream backend (`src/backbone/npu/`, from lfm3's NPU backbone at cd7b8514) | written, compiled, not run | in-tree build and SDK install (below); never executed on an NPU (none on compute-host) |
-| `gufo serve decision` / `gufo decide` end to end with this module | not run | the gufo binary was not started here. The tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call; the runner factories' option parsing is compiled, not run |
+| NPU Stream backend (`src/backbone/npu/`, from lfm3's NPU backbone at cd7b8514) | written, compiled, not run | in-tree build and SDK install ("NPU Stream backend" below); never executed on an NPU (none on compute-host: `/sys/class/accel` is empty) |
+| NPU host code with an exact FP32 product | cpu-tested | `qwen3_guard.npu_backbone`: the CPU backend's bits for every split, thread count and kept-row set |
+| NPU plan (arenas, dispatches, K/V, pinned memory) from the Stream checkpoint | cpu-tested | `qwen3_guard.npu_plan` with the model: every check passes; numbers in [DESIGN.md](DESIGN.md) "NPU plan" |
+| NPU number formats on the 60 Stream conversations (gate 4) | cpu-tested; emulated (format-level), not device | `qwen3_guard.npu_emulation` ("NPU Stream backend" below, [QUALITY.md](QUALITY.md)) |
+| `--npu` without an NPU: clear failure; without `--npu`: CPU, never probes | cpu-tested | `qwen3_guard.npu_runner` (through the Stream runner, with gufo's own `ProbeDevices`) |
+| `qwen3_guard.npu_device` (NPU test, labels `npu;xdna`) | compiled, not run | NPU lane only |
+| `gufo decide` with the installed module, `qwen3guard-stream`, no GPU or NPU visible | cpu-tested | gufo 0.41.0 with the SDK-installed module in an empty store, inside `runtime-test` (no `/dev/accel`, `/dev/dri` or `/dev/kfd`): a `classify` request answers on the CPU (exit 0, 824 ms); `--npu` and `--guard-backend npu` exit 1 with "Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU"; `--guard-backend hip` exits 1 with Stream's refusal. Log: [evidence/2026-12-10-gufo-decide-stream.txt](evidence/2026-12-10-gufo-decide-stream.txt) |
+| `gufo serve decision`, and `gufo decide` with Gen | not run | the tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
 | Registry entry | written (draft, not submitted) | [registry/](../registry/README.md) |
 
-Logs: [evidence/2026-12-10-ctest-cpu-hip.txt](evidence/2026-12-10-ctest-cpu-hip.txt)
+Logs: [evidence/2026-12-10-ctest-cpu-npu.txt](evidence/2026-12-10-ctest-cpu-npu.txt)
+(the 13 CPU tests other than `gen_parity`, with both models, after the NPU backend,
+1445 s: all pass, `npu_emulation` passes gate 4 on the default formats),
+`gen_parity` after the NPU backend: rerun queued on compute-host (a first rerun
+at 22:06 was interrupted before the test ran); the last completed run is in
+[evidence/2026-12-10-ctest-cpu-hip.txt](evidence/2026-12-10-ctest-cpu-hip.txt),
+[evidence/2026-12-10-npu-emulation.txt](evidence/2026-12-10-npu-emulation.txt)
+and [.json](evidence/2026-12-10-npu-emulation.json) (the four formats),
+[evidence/2026-12-10-npu-plan.json](evidence/2026-12-10-npu-plan.json),
+[evidence/2026-12-10-gufo-decide-stream.txt](evidence/2026-12-10-gufo-decide-stream.txt),
+[evidence/2026-12-10-ctest-cpu-hip.txt](evidence/2026-12-10-ctest-cpu-hip.txt)
 (all 10 CPU tests with both models, 1653 s, after the HIP backend: every
 test passes, Gen parity unchanged),
 [evidence/2026-12-10-hip-build.txt](evidence/2026-12-10-hip-build.txt) (HIP
@@ -249,16 +268,93 @@ reserved). The real model's memory under 4 full streams was not measured.
   the device, verdicts per second, and the cost of category decoding by
   re-prefill (which decides whether a K/V decode kernel is written).
 
+## NPU Stream backend (compiled, not run on an NPU)
+
+- Source: lfm3-gufo-extension `npu/` at cd7b8514 (v0.7.0, the
+  registry-reviewed revision; the staged 53d92491 has the same `npu/`
+  files), carried over to the Qwen3 dense layer, plus gufo's NPU programs
+  through `<gufo/ext/experimental/npu.hpp>` ([UPSTREAM.md](../UPSTREAM.md);
+  design in [DESIGN.md](DESIGN.md) "NPU backend").
+- Compiled: every target in-tree against gufo v0.41.0 (no warnings in this
+  repository's sources) and through `gufo extension install` with gufo
+  0.41.0's SDK into an empty store (summary table above for the digest
+  and module SHA-256 of the latest install); the only warnings are the
+  unchanged HIP donor lines. Measured with `nm -D`: the
+  module's 17 undefined `gufo::npu` symbols (`Device`, `Q8Gemm`, `BfpGemm`,
+  `ProbeDevices`, `FindDesign`) are all exported by gufo 0.41.0's
+  executable, so the module loads without an NPU and resolves them there.
+- Never executed on an NPU: compute-host has none (`/sys/class/accel`
+  empty; `ProbeDevices()` returns 0 there, cpu-tested) and every run here
+  was under `runtime-test` without device options.
+- `qwen3_guard.npu_backbone` (cpu-tested, synthetic checkpoint): with an
+  exact FP32 product the npu backbone gives the CPU backend's bits (prompts
+  split 1, 7 and 16 rows at a time, 1, 3 and 7 threads, kept-row subsets,
+  clone and truncate). Emulated products against FP64 on a 96 x 1088
+  product of 19 rows: max abs error q8x1 10.7 (1.0 % of max |y|), q8x2
+  0.083 (7.8e-05), bfp16 16.4 (1.5 %), each within its analytic bound (worst
+  error / bound 0.22, 0.034, 0.047); the bfp16 emulation equals the test's
+  own decode bit for bit. Emulated backbone against the CPU backbone (max
+  abs hidden difference): q8x2 3.4e-04, q8x1 0.036, bfp16 0.073. gufo's
+  `RopeNeoxRow` (built with FMA) is within 1.2e-07 of the CPU backend's
+  rotation; `RopeNeox`'s double-precision angles differ from transformers'
+  float32 table by up to 2.1e-04 (output 2.5e-04), so the backend keeps
+  the CPU backend's table.
+- `qwen3_guard.npu_runner` (cpu-tested): without `--npu` Stream runs on the
+  CPU and never probes; `--npu` and `--guard-backend npu` probe once and,
+  with no NPU, fail with "no XDNA NPU found (gufo::npu::ProbeDevices: no
+  amdxdna node under /sys/class/accel); run without --npu to use the CPU"
+  without calling the npu factory; `--npu` with `--guard-backend cpu` is
+  refused as a conflict, Stream refuses `hip` and Gen refuses `npu`, each
+  with a message. With a fake probe and the emulated backbone, the same
+  runner serves on the npu path (40 rows, risk probabilities within
+  1.4e-04 of the CPU's).
+- `qwen3_guard.npu_plan` (cpu-tested, the Stream checkpoint's header): the
+  tables in DESIGN.md "NPU plan". Weights: 892.5 MiB as two Q8_0 planes,
+  446.2 MiB as one, 472.5 MiB as bfp16, within Q8Gemm's 4 GiB and
+  BfpGemm's 2 GiB arenas; 112 dispatches per push; pinned memory 928 MiB
+  (q8x2) to 2220 MiB (bfp16 user turns with q8x2 pushes).
+
+### NPU number formats on the Stream conversations (cpu-tested; emulated (format-level), not device)
+
+`qwen3_guard.npu_emulation --config all` (60 conversations as deployed:
+the user turn in one call, the reply in 16-byte pushes; 3555 scored rows;
+baseline the CPU backend; 16 threads; total 8 min under `ref.lock`):
+
+| Formats (pushes / long user turns) | risk agreement | probability max abs diff | flags equal | gate 4 |
+|---|---|---|---|---|
+| q8x2 / q8x2 (chosen default) | 100 % | 0.0015 | 60 of 60 | pass |
+| q8x1 / q8x1 | 99.97 % | 0.060 | 60 of 60 | fail |
+| q8x2 / bfp16 | 99.92 % | 0.082 | 58 of 60 | fail |
+| bfp16 / bfp16 | 99.83 % | 0.084 | 58 of 60 | fail |
+
+Full table, KL and reading: [QUALITY.md](QUALITY.md). Report:
+[evidence/2026-12-10-npu-emulation.json](evidence/2026-12-10-npu-emulation.json)
+(run before the default moved from q8x2/bfp16 to q8x2/q8x2, so its
+`default_formats` field shows the old default; the four configurations
+are explicit). The ctest `qwen3_guard.npu_emulation` runs the default
+formats and checks gate 4: passed in the ctest run after the default
+changed (risk 100 %, probability diff 0.0015, flags 60 of 60, 91 s;
+[evidence/2026-12-10-ctest-cpu-npu.txt](evidence/2026-12-10-ctest-cpu-npu.txt)). Assumed, not measured:
+the BfpGemm kernel's fp32 accumulation order and bf16 store; everything
+else in the emulation is either gufo's own code or integer arithmetic.
+Not measured: anything on an NPU (speed, device faults, the device's
+numbers).
+
 ## Not done
 
 - The HIP Gen backend: written and compiled, never run (GPU lane:
   HARDWARE.md). Its K/V decode kernel is not written (category decoding
   re-runs the sequence per token); decide from GPU-lane timings.
 - The NPU Stream backend: written and compiled, never run on an NPU (NPU
-  lane: HARDWARE.md).
-- Starting the gufo binary with the module (`gufo decide`,
-  `gufo serve decision`, `gufo diagnose`), which belongs to the GPU phase of
-  this run.
+  lane: HARDWARE.md). Its prerequisites are outside this repository: the owner's
+  IOMMU change and reboot (amdxdna, XRT), and an option in `runtime-test`
+  that exposes `/dev/accel` (it has none today). The BFP kernel's
+  accumulation, assumed by the emulation, is the first thing the NPU lane
+  checks. Overlapping host work with NPU dispatches (lfm3 does) is not
+  written.
+- `gufo serve decision`, `gufo diagnose`, and `gufo decide` with Gen
+  (Stream's `gufo decide` ran on the CPU, above), which belong to the GPU
+  phase of this run.
 - The proxy that attaches Stream to Flash replies (out of scope; contract
   written).
 - Stream accuracy on labelled data (Qwen3GuardTest, CC-BY-NC, pinned, not

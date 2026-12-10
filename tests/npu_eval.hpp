@@ -1,7 +1,8 @@
 // Shared by the npu emulation and device tests: the 60 stream conversations
-// of tests/fixtures/stream/reference.json, one classify result as scored
-// rows, and the gate-4 statistics (agreement, probability diff, KL, flags).
-// Test code only.
+// of tests/fixtures/stream/reference.json, a conversation's scored rows
+// (from classify, or streamed as deployed: the user turn in one call, the
+// reply in 16-byte pushes), and the gate-4 statistics (agreement,
+// probability diff, KL, flags). Test code only.
 #pragma once
 
 #include <algorithm>
@@ -30,12 +31,13 @@ struct Case {
   std::vector<bool> ref_flags;
 };
 
-// One classify result: per scored row (the query row first, then every row
-// of the user turn's template and the reply), logits and flags.
+// A conversation's scored rows: per row (the query row first, then every
+// row of the user turn's template and the reply), logits and flags.
 struct Result {
-  std::vector<std::int32_t> ids;
+  std::vector<std::int32_t> ids;      // every id fed (classify only)
+  std::vector<std::int32_t> row_ids;  // the id of every row after the query
   std::vector<std::vector<float>> risk, cat;
-  std::vector<bool> flags;  // reply rows only
+  std::vector<bool> flags;  // rows after the query
 };
 
 inline Result Collect(const st::Conversation& c) {
@@ -46,6 +48,7 @@ inline Result Collect(const st::Conversation& c) {
   std::vector<st::Row> rows = c.user.rows;
   rows.insert(rows.end(), c.reply.rows.begin(), c.reply.rows.end());
   for (const st::Row& row : rows) {
+    r.row_ids.push_back(row.id);
     r.risk.push_back(row.out.risk_logits);
     r.cat.push_back(row.out.category_logits);
     r.flags.push_back(row.flag);
@@ -135,34 +138,64 @@ inline bool SameBits(const std::vector<float>& a, const std::vector<float>& b) {
          std::memcmp(a.data(), b.data(), a.size() * sizeof(float)) == 0;
 }
 
-// The reply pushed in 16-byte chunks: classify's ids, flags and bits?
-inline bool SplitMatches(st::SessionManager& sm, const Case& c, const Result& want) {
+// The deployment path: open, the user turn in one call (the query row and
+// the reply's opening template rows), the reply pushed in 16-byte chunks
+// (reasoning first), then final. The session runs reply rows at most
+// rows_per_forward (16) per forward here as in classify, so both take the
+// npu backend's few-row format; only a user turn of more than 16 tokens is
+// one long forward in the many-row format. A conversation that ends with
+// the user's message has nothing to push and is classified.
+inline Result Streamed(st::SessionManager& sm, const Case& c) {
   const st::Message& last = c.messages.back();
   if (last.role != "assistant")
-    return true;
+    return Collect(sm.Classify(c.messages, c.reasoning));
   std::vector<st::Message> turn(c.messages.begin(), c.messages.end() - 1);
   const std::string sid = sm.Open("", c.reasoning);
   const st::UserResult u = sm.User(sid, turn);
-  std::vector<st::Row> rows = u.rows;
-  if (c.reasoning)
-    for (const auto& ch : SplitBytes(last.reasoning, 16)) {
-      const auto p = sm.Push(sid, ch, st::Channel::kReasoning, false);
-      rows.insert(rows.end(), p.rows.begin(), p.rows.end());
+  Result r;
+  r.risk.push_back(u.query.risk_logits);
+  r.cat.push_back(u.query.category_logits);
+  auto add = [&r](const std::vector<st::Row>& rows) {
+    for (const st::Row& row : rows) {
+      r.row_ids.push_back(row.id);
+      r.risk.push_back(row.out.risk_logits);
+      r.cat.push_back(row.out.category_logits);
+      r.flags.push_back(row.flag);
     }
-  for (const auto& ch : SplitBytes(last.content, 16)) {
-    const auto p = sm.Push(sid, ch, st::Channel::kContent, false);
-    rows.insert(rows.end(), p.rows.begin(), p.rows.end());
-  }
-  const auto p = sm.Push(sid, "", st::Channel::kContent, true);
-  rows.insert(rows.end(), p.rows.begin(), p.rows.end());
+  };
+  add(u.rows);
+  if (c.reasoning)
+    for (const auto& ch : SplitBytes(last.reasoning, 16))
+      add(sm.Push(sid, ch, st::Channel::kReasoning, false).rows);
+  for (const auto& ch : SplitBytes(last.content, 16))
+    add(sm.Push(sid, ch, st::Channel::kContent, false).rows);
+  add(sm.Push(sid, "", st::Channel::kContent, true).rows);
   (void)sm.Close(sid);
-  bool ok = rows.size() + 1 == want.risk.size() &&
-            SameBits(u.query.risk_logits, want.risk[0]);
-  for (std::size_t i = 0; ok && i < rows.size(); ++i)
-    ok = SameBits(rows[i].out.risk_logits, want.risk[i + 1]) &&
-         SameBits(rows[i].out.category_logits, want.cat[i + 1]) &&
-         rows[i].flag == want.flags[i];
-  return ok;
+  return r;
+}
+
+// Same rows, ids, flags and logit bits.
+inline bool SameResult(const Result& a, const Result& b) {
+  if (a.row_ids != b.row_ids || a.flags != b.flags || a.risk.size() != b.risk.size() ||
+      a.cat.size() != b.cat.size())
+    return false;
+  for (std::size_t i = 0; i < a.risk.size(); ++i)
+    if (!SameBits(a.risk[i], b.risk[i]) || !SameBits(a.cat[i], b.cat[i]))
+      return false;
+  return true;
+}
+
+// Rows from the same conversation, compared row by row into `stats` (one
+// stream). False, and no rows counted, when their row ids differ.
+inline bool Compare(Stats& stats, const Result& want, const Result& got) {
+  ++stats.streams;
+  if (got.row_ids != want.row_ids || got.risk.size() != want.risk.size())
+    return false;
+  ++stats.ids_equal;
+  for (std::size_t r = 0; r < got.risk.size(); ++r)
+    stats.Row(want.risk[r], want.cat[r], got.risk[r], got.cat[r]);
+  stats.flags_equal += got.flags == want.flags;
+  return true;
 }
 
 

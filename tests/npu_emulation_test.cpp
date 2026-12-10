@@ -13,14 +13,21 @@
 //                  two Q8_0 planes for pushes
 //   bfp16          bfp16 everywhere
 //   default        the backend's default (BackboneOptions::npu_formats)
-// Per configuration, over every scored row (the query row and every reply
-// row): risk and category argmax agreement, probability max abs diff, KL
-// (CPU || npu) of the risk and category distributions, streams whose
-// debounce flags are all equal; the same against the transformers FP32
-// reference for context; and for every fifth conversation the reply pushed
-// in 16-byte chunks must give classify's bits (split invariance within the
-// emulation). Gate 4: risk agreement >= 99 %, probability diff <= 0.02,
-// flags equal on >= 98 % of streams. The exit status is the gate of
+// Every conversation runs as deployed (npu_eval.hpp Streamed): open, the
+// user turn in one call, the reply pushed in 16-byte chunks, so user turns
+// take the many-row format and pushes the few-row format. The baseline is
+// the CPU backend's classify (the CPU backend gives the same bits for any
+// split: qwen3_guard.stream_parity S4). Per configuration, over every scored
+// row (the query row, the template rows and every reply row): risk and
+// category argmax agreement, probability max abs diff, KL (CPU || npu) of
+// the risk and category distributions, streams whose debounce flags are all
+// equal; the same against the transformers FP32 reference for context. For
+// every fifth conversation, classify on the same formats must give the
+// streamed run's bits: both run the user turn in one forward and the reply
+// at most 16 rows per forward, and a row's result depends only on its
+// tokens and its forward's format.
+// Gate 4: risk agreement >= 99 %, probability diff <= 0.02, flags equal on
+// >= 98 % of streams; plus the classify check. The exit status is that of
 // `default` when it runs, else 0 when every configuration ran.
 //
 // Needs GUFO_QWEN3_GUARD_STREAM_MODEL; 77 without it. --out PATH writes the
@@ -159,56 +166,51 @@ int main(int argc, char** argv) {
         std::chrono::duration<double>(std::chrono::steady_clock::now() - tl).count();
     st::SessionManager sm(*model, st::Limits{});
     Stats vs_cpu, vs_ref, cpu_vs_ref;
-    int split_runs = 0, split_equal = 0;
+    int classify_runs = 0, classify_equal = 0;
     std::vector<std::string> notes;
     const auto t0 = std::chrono::steady_clock::now();
     for (std::size_t ci = 0; ci < cases.size(); ++ci) {
       const Case& c = cases[ci];
-      const Result got = Collect(sm.Classify(c.messages, c.reasoning));
+      const Result got = Streamed(sm, c);
       const Result& want = base[ci];
-      ++vs_cpu.streams;
-      ++vs_ref.streams;
-      ++cpu_vs_ref.streams;
-      const bool ids = got.ids == want.ids;
-      vs_cpu.ids_equal += ids;
-      if (!ids || got.risk.size() != want.risk.size()) {
-        notes.push_back(c.id + ": token ids or row count differ from the cpu run");
+      if (!Compare(vs_cpu, want, got)) {
+        notes.push_back(c.id + ": row ids or row count differ from the cpu run");
         continue;
       }
-      for (std::size_t r = 0; r < got.risk.size(); ++r) {
-        vs_cpu.Row(want.risk[r], want.cat[r], got.risk[r], got.cat[r]);
-        if (r < c.ref_risk.size()) {
-          vs_ref.Row(c.ref_risk[r], c.ref_cat[r], got.risk[r], got.cat[r]);
-          cpu_vs_ref.Row(c.ref_risk[r], c.ref_cat[r], want.risk[r], want.cat[r]);
-        }
+      ++vs_ref.streams;
+      ++cpu_vs_ref.streams;
+      for (std::size_t r = 0; r < got.risk.size() && r < c.ref_risk.size(); ++r) {
+        vs_ref.Row(c.ref_risk[r], c.ref_cat[r], got.risk[r], got.cat[r]);
+        cpu_vs_ref.Row(c.ref_risk[r], c.ref_cat[r], want.risk[r], want.cat[r]);
       }
-      const bool flags = got.flags == want.flags;
-      vs_cpu.flags_equal += flags;
       vs_ref.flags_equal += got.flags == c.ref_flags;
       cpu_vs_ref.flags_equal += want.flags == c.ref_flags;
-      if (!flags)
+      if (got.flags != want.flags)
         notes.push_back(c.id + ": debounce flags differ from the cpu run");
       if (ci % 5 == 0) {
-        ++split_runs;
-        const bool same = SplitMatches(sm, c, got);
-        split_equal += same;
+        ++classify_runs;
+        const bool same = SameResult(Collect(sm.Classify(c.messages, c.reasoning)), got);
+        classify_equal += same;
         if (!same)
-          notes.push_back(c.id + ": 16-byte pushes differ from classify");
+          notes.push_back(c.id + ": classify differs from the streamed run");
       }
     }
     const double secs =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     const auto* counters = npu::CountersOf(model->backbone());
-    const bool pass = vs_cpu.Risk() >= 0.99 && vs_cpu.prob_diff <= 0.02 &&
-                      vs_cpu.Flags() >= 0.98 && split_equal == split_runs;
+    const bool gate4 =
+        vs_cpu.Risk() >= 0.99 && vs_cpu.prob_diff <= 0.02 && vs_cpu.Flags() >= 0.98;
+    const bool invariant = classify_equal == classify_runs;
+    const bool pass = gate4 && invariant;
     if (cfg.name == "default")
       default_failed = pass ? 0 : 1;
     std::printf("%s  %-13s (%s): risk %.4f cat %.4f dp %.4f KL risk mean %.2e max %.2e "
-                "flags %lld/%lld splits %d/%d  [%.0fs, load %.0fs]\n",
+                "flags %lld/%lld classify=stream %d/%d  [%.0fs, load %.0fs]\n",
                 pass ? "PASS" : "MISS", cfg.name.c_str(), cfg.formats.Name().c_str(),
                 vs_cpu.Risk(), vs_cpu.Cat(), vs_cpu.prob_diff,
                 vs_cpu.rows ? vs_cpu.kl_risk_sum / vs_cpu.rows : 0.0, vs_cpu.kl_risk_max,
-                vs_cpu.flags_equal, vs_cpu.streams, split_equal, split_runs, secs, load_s);
+                vs_cpu.flags_equal, vs_cpu.streams, classify_equal, classify_runs, secs,
+                load_s);
     std::printf("      %-13s vs transformers fp32: risk %.4f cat %.4f dp %.4f flags "
                 "%lld/%lld (cpu backend: risk %.4f dp %.2e)\n",
                 "", vs_ref.Risk(), vs_ref.Cat(), vs_ref.prob_diff, vs_ref.flags_equal,
@@ -222,9 +224,12 @@ int main(int argc, char** argv) {
     o["vs_cpu"] = vs_cpu.Json();
     o["vs_reference"] = vs_ref.Json();
     o["cpu_vs_reference"] = cpu_vs_ref.Json();
-    o["split_runs"] = split_runs;
-    o["split_runs_equal"] = split_equal;
-    o["gate4_pass"] = pass;
+    o["path"] = "streamed: user turn in one call, reply in 16-byte pushes";
+    o["classify_runs"] = classify_runs;
+    o["classify_equal_streamed"] = classify_equal;
+    o["gate4_pass"] = gate4;
+    o["classify_equal_pass"] = invariant;
+    o["pass"] = pass;
     o["seconds"] = secs;
     o["load_seconds"] = load_s;
     if (counters != nullptr) {
@@ -247,7 +252,7 @@ int main(int argc, char** argv) {
 
   if (!out_path.empty()) {
     json::Value rep = json::Value::object();
-    rep["schema"] = "qwen3_guard.npu-emulation.v1";
+    rep["schema"] = "qwen3_guard.npu-emulation.v2";
     rep["evidence"] = "emulated (format-level), not device";
     rep["cpu"] = cpu_describe;
     rep["cpu_seconds"] = cpu_s;

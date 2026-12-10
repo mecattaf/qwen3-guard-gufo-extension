@@ -183,14 +183,15 @@ both in STATUS.md as measured, with the machine's load.
   `--allow-accel /dev/accel/accel<N>` option in the wrapper (deployment-config) first;
   not done here. The commands below write it as `$ALLOW_NPU`.
 - **Locked memory.** XRT pins the arenas and staging buffers: 928 MiB for
-  q8x2 everywhere, 2220 MiB for bfp16 user turns with q8x2 pushes (DESIGN.md
-  "NPU plan"). The process's `RLIMIT_MEMLOCK` must allow that
+  the default formats (q8x2 everywhere), 2220 MiB for bfp16 user turns with
+  q8x2 pushes (DESIGN.md "NPU plan"); the device test opens both programs
+  and all three formats (about 2.6 GiB). The process's `RLIMIT_MEMLOCK` must allow that
   (`LimitMEMLOCK=infinity` for a service, gufo's install guide; check
   `ulimit -l` in the test shell).
 - **Designs.** gufo 0.41.0 installs `share/gufo/npu/q8gemm` and
   `share/gufo/npu/bfpgemm` (with `bfpgemm_s`); `FindDesign` finds them
   beside the gufo executable. In-tree test executables find the build's
-  copy.
+  copy. The default formats use only `q8gemm`.
 - **One model per process.** The npu backend's arenas are never freed; a
   second npu backbone in the same process is refused.
 
@@ -231,8 +232,9 @@ rerun step 4 of the CPU lane (`qwen3_guard.npu_emulation --config all`)
 before choosing formats again.
 
 **3. Stream parity** (part 2): the 60 conversations through the device
-backbone in the default formats, against the CPU backend and against the
-emulation. Gate 4 (design section 7, fixed before any run): risk argmax
+backbone in the default formats, as deployed (the user turn in one call,
+the reply in 16-byte pushes), against the CPU backend and against the
+emulation of the same path. Gate 4 (design section 7, fixed before any run): risk argmax
 agreement >= 99 % of rows, probability max abs diff <= 0.02, debounce flags
 equal on >= 98 % of streams; KL against the CPU backend reported (lfm3's
 precedent 8.2e-3). The device should also match the emulation of the same
@@ -247,8 +249,9 @@ per forward plus host attention; a push of 9-16 rows streams the q8x2
 weights twice. Compare `rows_per_forward` 8 and 16 here.
 
 **5. K/V residency and replay** (part 4): four interleaved streams give each
-stream's `classify` bits (K/V per stream in host memory, nothing evicted),
-and `replay` gives `classify`'s bits.
+stream's bits from its run alone (K/V per stream in host memory, nothing
+evicted), and `replay` gives `classify`'s bits (both send the reply in one
+call).
 
 Steps 2 to 5 in one run (`--out` writes every number):
 
@@ -272,16 +275,22 @@ curl -s localhost:8741/v1/systemone -d '{"op":"status"}'
 
 Then, with Flash-Next serving as usual, drive streams through
 `/v1/systemone` (open, user, 16-byte pushes, close) for 30 minutes at 1 and
-at 4 concurrent streams while Flash-Next answers its own load. Gates: no NPU
-or GPU fault, no hang (every push answers within 10 s), every replayed
-stream equal to its first run, Flash-Next's decode tokens/s within 5 % of a
-run without the guard, and the guard's push p95 recorded. Stop at once on a
-device fault; Halogen's notes warn of GPU+NPU hangs with Flash resident.
+at 4 concurrent streams while Flash-Next answers its own load, with the
+fabric clock held (design 8.2). Gates (design: no hang, no corruption): no
+NPU or GPU fault, every push answers within 10 s, every stream's results
+equal to the same conversation run alone. Reported, not gated: Flash-Next's
+decode tokens/s against a run without the guard (gufo's reranker notes
+record a busy NPU slowing a GPU model by 7 to 9 %, read) and the guard's
+push p50/p95. Stop at once on a device fault; Halogen's notes warn of
+GPU+NPU hangs with Flash resident.
 
 ### Follow-ups decided by these steps
 
-- **Formats.** The default (QUALITY.md) is chosen from the emulation; step 3
-  confirms or changes it on the device. Keep the emulation and the device in
+- **Formats.** The default, q8x2 everywhere, was chosen from the emulation
+  (QUALITY.md); step 3 confirms it on the device. bfp16 for long user turns
+  failed gate 4 in the emulation; if the device's BFP accumulation turns out
+  more precise than the emulation assumes (step 2), rerun the emulation with
+  the corrected arithmetic before reconsidering it. Keep the emulation and the device in
   agreement (step 2) so later changes can be judged on the CPU.
 - **Overlap.** lfm3 overlaps host work with NPU dispatches across prefill
   passes; this backend runs them in turn. Add the overlap if step 4 shows

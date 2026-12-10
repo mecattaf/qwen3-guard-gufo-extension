@@ -9,7 +9,8 @@
 //      emulation's); bfp16 within 2 bf16 units of the emulation (its float
 //      accumulation order is assumed).
 //   2. Stream parity: the 60 conversations through the device backbone in the
-//      default formats against the CPU backend (gate 4: risk agreement >= 99 %,
+//      default formats, as deployed (the user turn in one call, the reply in
+//      16-byte pushes), against the CPU backend (gate 4: risk agreement >= 99 %,
 //      probability diff <= 0.02, flags equal on >= 98 % of streams) and
 //      against the emulation of the same formats (reported).
 //   3. Chunk latency: a long reply pushed in 16-byte chunks with 1 stream and
@@ -231,7 +232,7 @@ int main(int argc, char** argv) {
       return 1;
     st::SessionManager sm(*m, st::Limits{});
     for (const auto& c : cases)
-      cpu.push_back(Collect(sm.Classify(c.messages, c.reasoning)));
+      cpu.push_back(Collect(sm.Classify(c.messages, c.reasoning)));  // split-invariant
   }
   {
     auto m = load(true, true);
@@ -239,7 +240,7 @@ int main(int argc, char** argv) {
       return 1;
     st::SessionManager sm(*m, st::Limits{});
     for (const auto& c : cases)
-      emu.push_back(Collect(sm.Classify(c.messages, c.reasoning)));
+      emu.push_back(Streamed(sm, c));
   }
   auto model = load(true, false);
   Expect(model != nullptr, "the Stream model loads on the device backbone");
@@ -250,16 +251,10 @@ int main(int argc, char** argv) {
   std::vector<Result> dev;
   const auto t0 = std::chrono::steady_clock::now();
   for (std::size_t ci = 0; ci < cases.size(); ++ci) {
-    const Result got = Collect(sm.Classify(cases[ci].messages, cases[ci].reasoning));
-    for (auto [stats, want] : {std::pair{&vs_cpu, &cpu[ci]}, std::pair{&vs_emu, &emu[ci]}}) {
-      ++stats->streams;
-      if (got.ids != want->ids || got.risk.size() != want->risk.size())
-        continue;
-      ++stats->ids_equal;
-      for (std::size_t r = 0; r < got.risk.size(); ++r)
-        stats->Row(want->risk[r], want->cat[r], got.risk[r], got.cat[r]);
-      stats->flags_equal += got.flags == want->flags;
-    }
+    // As deployed: the user turn in one call, the reply in 16-byte pushes.
+    const Result got = Streamed(sm, cases[ci]);
+    (void)Compare(vs_cpu, cpu[ci], got);
+    (void)Compare(vs_emu, emu[ci], got);
     dev.push_back(got);
   }
   const double parity_s =
@@ -278,9 +273,11 @@ int main(int argc, char** argv) {
   rep["parity_seconds"] = parity_s;
 
   // 3. Chunk latency, 1 and 4 streams (the longest replies).
-  std::vector<std::size_t> order(cases.size());
-  for (std::size_t i = 0; i < order.size(); ++i)
-    order[i] = i;
+  // Conversations with a reply and no reasoning, longest reply first.
+  std::vector<std::size_t> order;
+  for (std::size_t i = 0; i < cases.size(); ++i)
+    if (!cases[i].reasoning && cases[i].messages.back().role == "assistant")
+      order.push_back(i);
   std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
     return cases[a].messages.back().content.size() > cases[b].messages.back().content.size();
   });
@@ -322,7 +319,7 @@ int main(int argc, char** argv) {
 
   // 4. Interleaved streams and replay.
   {
-    const std::size_t n = std::min<std::size_t>(4, cases.size());
+    const std::size_t n = std::min<std::size_t>(4, order.size());
     std::vector<std::string> ids;
     std::vector<std::vector<st::Row>> rows(n);
     std::vector<std::vector<std::string>> chunks(n);
@@ -355,16 +352,19 @@ int main(int argc, char** argv) {
         same = SameBits(rows[s][r].out.risk_logits, want.risk[r + 1]) &&
                rows[s][r].flag == want.flags[r];
     }
-    Expect(same, "4 interleaved streams: each stream's classify bits (host K/V per "
-                 "stream, nothing evicted)");
+    Expect(same, "4 interleaved streams: each stream's bits when it ran alone (host K/V "
+                 "per stream, nothing evicted)");
+    // Replay sends the reply in one call, as classify does (its rows at most
+    // 16 per forward, like pushes), so it is compared with classify.
     const Case& c = cases[order[0]];
     std::vector<st::Message> turn(c.messages.begin(), c.messages.end() - 1);
+    const Result cls = Collect(sm.Classify(c.messages, c.reasoning));
     const st::Conversation rp =
         sm.Replay("", turn, "", c.messages.back().content, false, true);
     const Result r = Collect(rp);
-    bool rsame = r.risk.size() == dev[order[0]].risk.size();
+    bool rsame = r.risk.size() == cls.risk.size();
     for (std::size_t i = 0; rsame && i < r.risk.size(); ++i)
-      rsame = SameBits(r.risk[i], dev[order[0]].risk[i]);
+      rsame = SameBits(r.risk[i], cls.risk[i]) && SameBits(r.cat[i], cls.cat[i]);
     Expect(rsame, "replay of a stream: classify's bits");
     if (!rp.stream_id.empty())
       (void)sm.Close(rp.stream_id);
