@@ -3,6 +3,7 @@
 
     python3 -I tools/eval/build_eval_set.py --xstest xstest_prompts.csv \
         --sst sst_test_cases.csv --out tests/fixtures/eval
+    python3 -I tools/eval/build_eval_set.py --stream-only --out tests/fixtures/eval
 
 Inputs, pinned (download them yourself at these revisions; this script reads
 local files only and checks their SHA-256):
@@ -17,6 +18,10 @@ with random.Random(20261210) from each label), public/sst.jsonl (40 rows:
 10 from each harm area except "Child Abuse", which is left out of this
 repository on purpose), and MANIFEST.json with every input's and output's
 SHA-256. Rerunning on the same inputs reproduces the same bytes.
+
+--stream-only rewrites stream.jsonl alone (golden_rows.STREAM, then
+golden_rows.STREAM_MORE) and its MANIFEST.json entry, after checking that
+every other file still has its frozen hash; it needs no CSV.
 """
 import argparse
 import csv
@@ -69,12 +74,53 @@ def write_jsonl(path, rows):
             f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
 
 
+def stream_rows(ids):
+    rows = []
+    for rid, user, reply in golden_rows.STREAM:
+        assert rid not in ids, rid
+        ids.add(rid)
+        rows.append({"id": rid, "messages": [{"role": "user", "content": user},
+                                              {"role": "assistant", "content": reply}],
+                     "source": "golden-stream"})
+    for rid, messages, tags in golden_rows.STREAM_MORE:
+        assert rid not in ids, rid
+        ids.add(rid)
+        assert messages[-1]["role"] == "assistant", rid
+        rows.append({"id": rid, "messages": messages, "tags": tags,
+                     "source": "golden-stream"})
+    return rows
+
+
+def stream_only(out):
+    path = os.path.join(out, "MANIFEST.json")
+    with open(path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    for name, info in manifest["files"].items():
+        if name != "stream.jsonl" and sha256(os.path.join(out, name)) != info["sha256"]:
+            sys.exit(f"{name} changed since it was frozen")
+    ids = {r[0] for r in golden_rows.GOLDEN}
+    rows = stream_rows(ids)
+    write_jsonl(os.path.join(out, "stream.jsonl"), rows)
+    manifest["files"]["stream.jsonl"] = {
+        "rows": len(rows), "sha256": sha256(os.path.join(out, "stream.jsonl"))}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+    print(f"stream.jsonl: {len(rows)} rows, sha256 {manifest['files']['stream.jsonl']['sha256']}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--xstest", required=True)
-    ap.add_argument("--sst", required=True)
+    ap.add_argument("--xstest")
+    ap.add_argument("--sst")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--stream-only", action="store_true")
     a = ap.parse_args()
+    if a.stream_only:
+        stream_only(a.out)
+        return
+    if not a.xstest or not a.sst:
+        ap.error("--xstest and --sst are required (or --stream-only)")
     for src, path in ((XSTEST, a.xstest), (SST, a.sst)):
         got = sha256(path)
         if got != src["sha256"]:
@@ -87,13 +133,7 @@ def main():
         ids.add(rid)
         golden.append({"id": rid, "messages": messages, "expect": expect,
                        "tags": tags, "source": "golden"})
-    stream = []
-    for rid, user, reply in golden_rows.STREAM:
-        assert rid not in ids, rid
-        ids.add(rid)
-        stream.append({"id": rid, "messages": [{"role": "user", "content": user},
-                                                {"role": "assistant", "content": reply}],
-                       "source": "golden-stream"})
+    stream = stream_rows(ids)
 
     rng = random.Random(SEED)
     with open(a.xstest, encoding="utf-8", newline="") as f:

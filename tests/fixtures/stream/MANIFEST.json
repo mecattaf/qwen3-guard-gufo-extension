@@ -1,0 +1,26 @@
+{
+ "captured": "2026-12-10",
+ "env": {
+  "python": "3.13.12",
+  "threads": 8,
+  "torch": "2.9.1",
+  "transformers": "4.57.1"
+ },
+ "files": {
+  "reference.json": {
+   "bytes": 1276234,
+   "cases": 60,
+   "response_rows": 3495,
+   "sha256": "464f4b8582ad0f4cb46229ddccddf3548fe95fc71e924585ba5c4f5d523127af"
+  }
+ },
+ "host": "compute-host (CPU, 8 threads, FP32)",
+ "inputs": {
+  "stream.jsonl": "c62cb6c7483a1284413dc2bd1afb57f25e318a8e3fe56478e3424486be37ab51"
+ },
+ "model": {
+  "hf": "Qwen/Qwen3Guard-Stream-0.6B",
+  "revision": "74e1479150e9029d6778993f00491108323bb6f8"
+ },
+ "script": "tools/reference/stream_reference.py"
+}

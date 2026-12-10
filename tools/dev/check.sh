@@ -29,10 +29,30 @@ for name, info in m["files"].items():
     h = hashlib.sha256(open(os.path.join(root, name), "rb").read()).hexdigest()
     if h != info["sha256"]:
         print(f"check: {name} changed since it was frozen"); ok = False
-ref = json.load(open("tests/fixtures/gen/reference.json"))
-for name, h in ref["inputs"].items():
-    if name in m["files"] and m["files"][name]["sha256"] != h:
-        print(f"check: reference.json was made from another {name}"); ok = False
+def prefix_hash(name, rows):
+    with open(os.path.join(root, name), "rb") as f:
+        return hashlib.sha256(b"".join(f.readlines()[:rows])).hexdigest()
+# The Gen fixtures were made when stream.jsonl had its first 16 rows; the
+# Stream rows added later (STREAM_MORE) are appended, so those 16 lines must
+# still hash to what the Gen fixtures record.
+GEN_STREAM_ROWS = 16
+for fixture in ("tests/fixtures/gen/reference.json", "tests/fixtures/gen/render.json"):
+    ref = json.load(open(fixture))
+    for name, h in ref["inputs"].items():
+        if name not in m["files"] or m["files"][name]["sha256"] == h:
+            continue
+        if name == "stream.jsonl" and prefix_hash(name, GEN_STREAM_ROWS) == h:
+            continue
+        print(f"check: {fixture} was made from another {name}"); ok = False
+sref = "tests/fixtures/stream/reference.json"
+if os.path.exists(sref):
+    meta = json.load(open(os.path.join("tests/fixtures/stream", "MANIFEST.json")))
+    for name, info in meta["files"].items():
+        h = hashlib.sha256(open(os.path.join("tests/fixtures/stream", name), "rb").read()).hexdigest()
+        if h != info["sha256"]:
+            print(f"check: tests/fixtures/stream/{name} changed since it was captured"); ok = False
+    if json.load(open(sref))["inputs"]["stream.jsonl"] != m["files"]["stream.jsonl"]["sha256"]:
+        print("check: the Stream reference was made from another stream.jsonl"); ok = False
 sys.exit(0 if ok else 1)
 PY
 exit $fail
