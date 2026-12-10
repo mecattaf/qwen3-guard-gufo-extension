@@ -27,7 +27,7 @@ on a GPU or an NPU; the HIP Gen backend is compiled and has never run. All runs 
 | HIP planner on the CPU (weights, boundary, micro-batches, packed layout, device bytes) | cpu-tested | `qwen3_guard.hip_plan`: every check passes, with the Gen checkpoint's header (310 of 310 planned tensors with the tied head, 311 of 311 with `lm_head.weight`; `lm_head.weight` stored separately, [151936, 1024]) |
 | Gen re-prefill path (the GPU's path) over the CPU backend | cpu-tested | `qwen3_guard.hip_inputs` on 48 reference conversations (all 20 response-mode ones): the hip factory receives the label tokens (22291, 73067, 2093) as readout ids and both preambles (201 and 267 tokens) as boundaries; every packed prefill is a reference prompt + "Safety:" read at its last 3 rows, the mode's preamble shared (one conversation that opens with an assistant message has none and runs unshared); verdicts bit-identical to `Classify` on the CPU backend (48 of 48, also with the batch reversed); decoded answers token-identical (6 of 6); backend choice and the device-loss refusal of the Gen runner (simulated `DeviceLostError`) |
 | `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151`) | compiled, not run | GPU lane only |
-| NPU Stream backend | not written yet | interface in `src/backbone/backbone.hpp` |
+| NPU Stream backend (`src/backbone/npu/`, from lfm3's NPU backbone at cd7b8514) | written, compiled, not run | in-tree build and SDK install (below); never executed on an NPU (none on compute-host) |
 | `gufo serve decision` / `gufo decide` end to end with this module | not run | the gufo binary was not started here. The tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call; the runner factories' option parsing is compiled, not run |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
 | Registry entry | written (draft, not submitted) | [registry/](../registry/README.md) |
@@ -254,7 +254,8 @@ reserved). The real model's memory under 4 full streams was not measured.
 - The HIP Gen backend: written and compiled, never run (GPU lane:
   HARDWARE.md). Its K/V decode kernel is not written (category decoding
   re-runs the sequence per token); decide from GPU-lane timings.
-- The NPU Stream backend: not written yet.
+- The NPU Stream backend: written and compiled, never run on an NPU (NPU
+  lane: HARDWARE.md).
 - Starting the gufo binary with the module (`gufo decide`,
   `gufo serve decision`, `gufo diagnose`), which belongs to the GPU phase of
   this run.

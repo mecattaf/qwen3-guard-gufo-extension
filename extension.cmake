@@ -1,11 +1,14 @@
 # Qwen3Guard-Gen-0.6B and Qwen3Guard-Stream-0.6B as Gufo decision providers.
 #
-# Everything but gufo_qwen3_guard_hip (and its GPU test) builds without a GPU.
-# External extensions include only their own directory and Gufo's public
-# <gufo/ext/...> headers, and link gufo_ext_runtime plus gufo::qwen_family
-# (Gufo's Qwen tokenizer; an experimental header, see README "Gufo
-# compatibility") and the C++ threads library; the hip target also links
-# gufo_ext_hip and hip::host. No downloads, no processes.
+# Everything but gufo_qwen3_guard_hip (and its GPU test) builds without a GPU,
+# and everything builds without an NPU. External extensions include only
+# their own directory and Gufo's public <gufo/ext/...> headers, and link
+# gufo_ext_runtime plus gufo::qwen_family (Gufo's Qwen tokenizer; an
+# experimental header, see README "Gufo compatibility") and the C++ threads
+# library; the hip target also links gufo_ext_hip and hip::host. The npu
+# target uses <gufo/ext/experimental/npu.hpp>, whose gufo::npu symbols the
+# gufo executable exports (modules resolve them there; the test executables
+# link gufo_ext_core for them, as lfm3's do). No downloads, no processes.
 
 if(NOT TARGET Threads::Threads)
   find_package(Threads REQUIRED)
@@ -24,10 +27,49 @@ gufo_extension_target(
     src/backbone/tensor_file.cpp
     src/backbone/thread_pool.cpp
     src/backbone/hip/plan.cpp
+    src/backbone/npu/npu_backbone.cpp
+    src/backbone/npu/plan.cpp
+    src/backbone/npu/q8_quant.cpp
   LINK_LIBRARIES
     gufo_ext_runtime
     Threads::Threads
 )
+
+# The npu backend's device half: gufo's Q8Gemm and BfpGemm programs on the
+# XDNA NPU (src/backbone/npu/device_gemm.cpp, the only code that names
+# gufo::npu). Built everywhere; it opens the NPU only after
+# gufo::npu::ProbeDevices() finds one and --npu asks for it. Written and
+# compiled; not yet run on an NPU.
+gufo_extension_target(
+  NAME gufo_qwen3_guard_npu
+  SOURCES
+    src/backbone/npu/device_gemm.cpp
+  LINK_LIBRARIES
+    gufo_qwen3_guard_backbone
+    gufo_ext_runtime
+    Threads::Threads
+)
+
+# Test-only: the npu backend's products emulated on the CPU in the NPU
+# programs' number formats (Q8_0 one and two planes, bfp16ebs8), for the
+# numerics and emulation tests. Uses gufo's bfp16ebs8 encoder, so it links
+# gufo_ext_core (gufo_npu's host code).
+gufo_extension_target(
+  NAME gufo_qwen3_guard_npu_emulation
+  SOURCES
+    src/backbone/npu/emulated_gemm.cpp
+  LINK_LIBRARIES
+    gufo_qwen3_guard_backbone
+    gufo_ext_core
+    gufo_ext_runtime
+    Threads::Threads
+)
+if(TARGET gufo_qwen3_guard_npu_emulation)
+  # The integer dots vectorize; no fused multiply-add where gufo's host code
+  # has none (the Q8 unpack and the bfp16 accumulation are float expressions).
+  target_compile_options(gufo_qwen3_guard_npu_emulation PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-O3> $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
+endif()
 
 # Host tier: registration entry, probes, tokenizer, the Gen prompt, labels,
 # answer parser, request format and batch planner, the Stream head layout and
@@ -94,13 +136,15 @@ endif()
 
 # Provider registration. In a HIP build it links the hip backend and passes
 # its factory to the Gen runner (ENGINE_ENABLE_HIP, as pplx-decider's and
-# lfm3's host targets do); in a CPU build Gen runs on cpu.
+# lfm3's host targets do); in a CPU build Gen runs on cpu. It always links the
+# npu device half and passes its factory to the Stream runner (--npu).
 gufo_extension_target(
   NAME gufo_qwen3_guard_providers
   SOURCES
     src/provider.cpp
   LINK_LIBRARIES
     gufo_qwen3_guard_runtime
+    gufo_qwen3_guard_npu
     gufo_qwen3_guard
     gufo_qwen3_guard_backbone
     gufo_ext_runtime
@@ -113,6 +157,7 @@ endif()
 
 foreach(target IN ITEMS gufo_qwen3_guard_backbone gufo_qwen3_guard
                         gufo_qwen3_guard_runtime gufo_qwen3_guard_hip
+                        gufo_qwen3_guard_npu gufo_qwen3_guard_npu_emulation
                         gufo_qwen3_guard_providers)
   if(TARGET ${target})
     target_include_directories(${target} PUBLIC
@@ -193,10 +238,45 @@ if(TARGET qwen3_guard_hip_gen_test)
     ENGINE_ENABLE_HIP=1)
 endif()
 
+# The npu backend's CPU tests (no NPU is opened by any of them).
+gufo_extension_target(
+  NAME qwen3_guard_npu_plan_test
+  SOURCES tests/npu_plan_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_npu_backbone_test
+  SOURCES tests/npu_backbone_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_npu_emulation gufo_qwen3_guard_backbone
+                 gufo_ext_core gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_npu_runner_test
+  SOURCES tests/npu_runner_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_npu gufo_qwen3_guard_npu_emulation
+                 gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_core gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_npu_emulation_test
+  SOURCES tests/npu_emulation_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_npu_emulation gufo_qwen3_guard_runtime
+                 gufo_qwen3_guard gufo_qwen3_guard_backbone gufo_ext_core
+                 gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_npu_device_test
+  SOURCES tests/npu_device_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_npu gufo_qwen3_guard_npu_emulation
+                 gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_core gufo_ext_runtime
+)
+
 foreach(test IN ITEMS qwen3_guard_prompt_test qwen3_guard_gen_parity_test
                       qwen3_guard_answer_test qwen3_guard_retokenizer_test
                       qwen3_guard_stream_parity_test qwen3_guard_hip_inputs_test
-                      qwen3_guard_hip_gen_test)
+                      qwen3_guard_hip_gen_test qwen3_guard_npu_emulation_test
+                      qwen3_guard_npu_device_test)
   if(TARGET ${test})
     target_compile_definitions(${test} PRIVATE
       QWEN3_GUARD_FIXTURES="${GUFO_EXTENSION_BUILD_ROOT}/tests/fixtures")
@@ -288,6 +368,62 @@ if(TARGET qwen3_guard_hip_gen_test)
     RESOURCE_LOCK qwen3_guard_model
     SKIP_RETURN_CODE 77
     TIMEOUT 3600)
+endif()
+
+# The npu backend. Every test here but qwen3_guard.npu_device is a CPU test
+# whose labels avoid "npu", so the CPU lane (-LE 'gpu|hip|npu') runs it; none
+# opens an NPU.
+if(TARGET qwen3_guard_npu_plan_test)
+  # Arena bytes, dispatch counts, K/V and pinned bytes of the npu backend for
+  # Qwen3-0.6B against the Q8Gemm/BfpGemm limits; with
+  # GUFO_QWEN3_GUARD_STREAM_MODEL also checked against the checkpoint's
+  # config and safetensors header. Writes npu_plan_report.json.
+  add_test(NAME qwen3_guard.npu_plan
+    COMMAND qwen3_guard_npu_plan_test --out npu_plan_report.json)
+  set_tests_properties(qwen3_guard.npu_plan PROPERTIES
+    LABELS "qwen3_guard;cpu;stream;plan")
+endif()
+if(TARGET qwen3_guard_npu_backbone_test)
+  # Synthetic model: with an exact FP32 Gemm the npu backbone gives the CPU
+  # backend's bits; the emulated formats against exact products and their
+  # own definitions; split and thread invariance; RoPE pairing and angles.
+  add_test(NAME qwen3_guard.npu_backbone COMMAND qwen3_guard_npu_backbone_test)
+  set_tests_properties(qwen3_guard.npu_backbone PROPERTIES
+    LABELS "qwen3_guard;cpu;stream;backbone;emulation")
+endif()
+if(TARGET qwen3_guard_npu_runner_test)
+  # The Stream runner as the provider builds it: without --npu it serves on
+  # the CPU; with --npu and no NPU it fails with a clear message (skipped
+  # when an NPU is present, so this test never opens one).
+  add_test(NAME qwen3_guard.npu_runner COMMAND qwen3_guard_npu_runner_test)
+  set_tests_properties(qwen3_guard.npu_runner PROPERTIES
+    LABELS "qwen3_guard;cpu;stream;robustness")
+endif()
+if(TARGET qwen3_guard_npu_emulation_test)
+  # Gate 4 on the emulation: the 60 stream conversations through the npu
+  # backend with emulated products in the default formats, against the CPU
+  # backend. Needs GUFO_QWEN3_GUARD_STREAM_MODEL; 77 without. The four-format
+  # table: --config all (docs/QUALITY.md).
+  add_test(NAME qwen3_guard.npu_emulation
+    COMMAND qwen3_guard_npu_emulation_test --config default
+            --out npu_emulation_report.json)
+  set_tests_properties(qwen3_guard.npu_emulation PROPERTIES
+    LABELS "qwen3_guard;cpu;stream;quality;external-model;emulation"
+    RESOURCE_LOCK qwen3_guard_model
+    SKIP_RETURN_CODE 77
+    TIMEOUT 7200)
+endif()
+if(TARGET qwen3_guard_npu_device_test)
+  # NPU lane only (docs/HARDWARE.md): one-layer numerics and stream parity on
+  # the device against the CPU backend and the emulation. 77 without an NPU
+  # or GUFO_QWEN3_GUARD_STREAM_MODEL. Never run yet.
+  add_test(NAME qwen3_guard.npu_device
+    COMMAND qwen3_guard_npu_device_test --out npu_device_report.json)
+  set_tests_properties(qwen3_guard.npu_device PROPERTIES
+    LABELS "qwen3_guard;npu;xdna;stream;quality;external-model"
+    RESOURCE_LOCK qwen3_guard_model
+    SKIP_RETURN_CODE 77
+    TIMEOUT 7200)
 endif()
 
 install(FILES "${GUFO_EXTENSION_BUILD_ROOT}/LICENSE"

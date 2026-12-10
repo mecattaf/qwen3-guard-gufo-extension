@@ -53,7 +53,7 @@
         "qwen3guard-gen",
         "qwen3guard-stream"
       ],
-      "help": "Backbone backend: cpu, hip or npu. qwen3guard-gen: hip when this build has it and a gfx1151 GPU is present, else cpu. qwen3guard-stream: cpu (npu planned)"
+      "help": "Backbone backend: cpu, hip or npu. qwen3guard-gen: hip when this build has it and a gfx1151 GPU is present, else cpu (npu is refused). qwen3guard-stream: cpu, or npu (as --npu; hip is refused)"
     },
     {
       "name": "--guard-threads",
@@ -66,7 +66,19 @@
         "qwen3guard-gen",
         "qwen3guard-stream"
       ],
-      "help": "CPU backend worker threads (default: hardware threads, at most 16)"
+      "help": "Host worker threads of the cpu and npu backends (default: hardware threads, at most 16)"
+    },
+    {
+      "name": "--npu",
+      "type": "boolean",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-stream"
+      ],
+      "help": "Run qwen3guard-stream on the XDNA NPU instead of the CPU; fails when no NPU is found"
     },
     {
       "name": "--guard-stream-sessions",
@@ -204,6 +216,14 @@
         "hip"
       ]
     },
+    "gufo_qwen3_guard_npu": {
+      "requires": []
+    },
+    "gufo_qwen3_guard_npu_emulation": {
+      "requires": [
+        "testing"
+      ]
+    },
     "gufo_qwen3_guard_providers": {
       "requires": []
     },
@@ -270,6 +290,36 @@
     "qwen3_guard_hip_gen_test": {
       "requires": [
         "hip",
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_plan_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_backbone_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_runner_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_emulation_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_device_test": {
+      "requires": [
         "testing"
       ],
       "role": "test"
@@ -340,6 +390,26 @@
     {
       "target": "qwen3_guard_hip_gen_test",
       "ctest": "qwen3_guard\\.hip_gen"
+    },
+    {
+      "target": "qwen3_guard_npu_plan_test",
+      "ctest": "qwen3_guard\\.npu_plan"
+    },
+    {
+      "target": "qwen3_guard_npu_backbone_test",
+      "ctest": "qwen3_guard\\.npu_backbone"
+    },
+    {
+      "target": "qwen3_guard_npu_runner_test",
+      "ctest": "qwen3_guard\\.npu_runner"
+    },
+    {
+      "target": "qwen3_guard_npu_emulation_test",
+      "ctest": "qwen3_guard\\.npu_emulation"
+    },
+    {
+      "target": "qwen3_guard_npu_device_test",
+      "ctest": "qwen3_guard\\.npu_device"
     }
   ],
   "test_labels": [

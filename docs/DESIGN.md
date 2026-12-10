@@ -10,7 +10,7 @@ One extension, two decision providers, one shared backbone:
 | Provider | Model id | Probe | State |
 |---|---|---|---|
 | `qwen3guard-gen` | `qwen3guard-gen-0.6b` | `architectures` has `Qwen3ForCausalLM`, `model.safetensors` exists, and the chat template in `tokenizer_config.json` contains `<BEGIN SAFETY POLICY>` and `'Safety: Controversial'` | runs on the CPU |
-| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel` and `config.json` has the five head sizes | runs on the CPU (heads, sessions, re-tokenizer) |
+| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel` and `config.json` has the five head sizes | runs on the CPU (heads, sessions, re-tokenizer); with `--npu` on the XDNA NPU (written, compiled, its number formats emulated on the CPU; never run on an NPU) |
 
 The Gen probe looks at the template text, not the architecture alone, so a
 plain Qwen3 chat model or gufo's own Qwen3-Reranker is never taken for the
@@ -19,8 +19,9 @@ layers, hidden 1024, 16/8 heads of 128, intermediate 3072, vocabulary
 151936); larger Qwen3Guard sizes are refused with "this release runs
 Qwen3Guard-Gen-0.6B only".
 
-Placement chosen for the planned backends: Gen on the GPU (HIP), Stream on
-the NPU. The CPU backend is built always and is the oracle for both.
+Placement: Gen on the GPU (HIP), Stream on the NPU beside Flash-Next (both
+written and compiled, neither run on its device). The CPU backend is built
+always and is the oracle for both.
 
 ## Backbone and backends
 
@@ -28,8 +29,10 @@ the NPU. The CPU backend is built always and is the oracle for both.
 
 - `Backend {kCpu, kHip, kNpu}`, chosen by `--guard-backend`. Gen's default
   is `hip` when the build has the hip backend and a gfx1151 GPU is visible,
-  else `cpu` (`ChooseGenBackend`); Stream's default is `cpu` and it refuses
-  `hip`. `npu` fails with "not part of this build".
+  else `cpu` (`ChooseGenBackend`); Gen refuses `npu`. Stream's default is
+  `cpu`; `--npu` (or `--guard-backend npu`) selects the NPU after
+  `gufo::npu::ProbeDevices()` finds one, and Stream refuses `hip`. A backend
+  the build or the machine lacks is reported, never replaced silently.
 - `SequenceState`: one sequence's KV cache with a fixed capacity.
   `NewState`, `Clone(state, length, capacity)`, `Truncate`.
 - `Forward(state, ids, keep, hidden, cancelled)`: appends `ids` at the
@@ -52,9 +55,9 @@ Stream uses `Forward` for the user turn and then for up to 16 reply tokens at
 a time, keeping every row, with one `SequenceState` per stream.
 `SequenceState::bytes()` and `Backbone::StateBytesPerPosition()` let the
 session layer budget K/V memory before a state grows; the CPU state grows
-geometrically but never past its capacity. An NPU backend (*planned*) follows the LFM3
-extension's pattern (Q8Gemm for up to 16 rows, BfpGemm for longer prompts,
-host ops for norms, RoPE and attention).
+geometrically but never past its capacity. The NPU backend follows the LFM3
+extension's pattern (Q8Gemm for up to 16 rows, BfpGemm or Q8Gemm for longer
+prompts, host ops for norms, RoPE and attention): "NPU backend" below.
 
 ### HIP backend (written, compiled, not run)
 
@@ -101,6 +104,137 @@ Linking: `gufo_qwen3_guard_hip` exists only in HIP builds. The provider
 registration (`gufo_qwen3_guard_providers`) links it there and passes its
 factory to the Gen runner (`backbone::BackendFactories`); the runtime
 library and the CPU tests never link HIP.
+
+### NPU backend (written, compiled, not run on an NPU)
+
+`src/backbone/npu/` runs Qwen3Guard-Stream's backbone with every matrix
+product on gufo's NPU programs (`Q8Gemm` and `BfpGemm`, through
+`<gufo/ext/experimental/npu.hpp>`) and everything else on the host. It is
+the LFM3 extension's NPU backbone (lfm3-gufo-extension `npu/` at cd7b8514,
+v0.7.0, MIT) carried over to the Qwen3 dense layer
+([UPSTREAM.md](../UPSTREAM.md)). No IRON design and no fused kernel: the
+programs gufo already ships.
+
+- **Products.** Four per layer: q, k and v stacked (4096 x 1024), o
+  (1024 x 2048), gate and up stacked (6144 x 1024), down (1024 x 3072). A
+  `Gemm` interface (`gemm.hpp`) has two implementations with the same host
+  code around them: `DeviceGemm` (gufo's programs; `device_gemm.cpp` is the
+  only file that names `gufo::npu`) and `EmulatedGemm` (the programs'
+  number formats computed on the CPU, for the tests).
+- **Formats.** `q8x2`: the BF16 weights as two Q8_0 planes, codes and their
+  residual, K doubled and the row repeated per plane (lfm3 `dense.cpp`'s
+  treatment of weights that are not Q8_0); `q8x1`: one Q8_0 plane; `bfp16`:
+  BfpGemm's bfp16ebs8 copy (its own BF16 upload). A forward of at most 16
+  rows (a push) takes the few-row format, a longer one (a user turn) the
+  many-row format, for every product of that forward (lfm3's `kQ8Rows`).
+  Default: q8x2 for pushes and bfp16 for user turns (`NpuFormats{}`), to
+  be confirmed or changed by the emulation table in [QUALITY.md](QUALITY.md)
+  (pending).
+- **Host operators.** The CPU backend's (`cpu_ops.hpp`): fixed-order dot
+  products, RMSNorm, q/k RMSNorm, rotate-half RoPE from transformers'
+  float32 angle table, softmax attention per row and head over the state's
+  K/V, SwiGLU, an FP32 residual. With an exact FP32 product the npu
+  backbone therefore gives the CPU backend's bits (cpu-tested), and a row's
+  result depends only on its tokens and its forward's format: not on how a
+  stream is split within a format, not on thread counts. gufo's own
+  `host::` operators are not used for these: `RopeNeox` pairs (i, i + 64)
+  the same way but computes its angles in double (cpu-tested: outputs differ
+  by up to 2.5e-4 at positions below 3072), and `host::Attention` switches
+  between a per-row and a tiled path at 8 rows, which would make a push's
+  result depend on its row count.
+- **K/V.** F32 K and V in each `SequenceState`, in host memory (229,376
+  bytes per position, as the CPU backend). The NPU holds weights only, so
+  streams never evict each other. lfm3's runtime keeps one sequence on its
+  NPU path and `engine.cpp` replays a session's history when another
+  session used it since; that replay is not needed here for residency. The
+  Stream API's `replay` (rebuild a stream after `stream_expired`) is the
+  API-level counterpart.
+- **Chunks.** Prompts run in passes of up to 512 rows (lfm3's
+  `kChunkRows`), one after another; lfm3 overlaps host and NPU work across
+  passes, this backend does not (yet).
+- **Selection.** The provider hands the npu factory and
+  `gufo::npu::ProbeDevices()` (sysfs only, opens nothing) to the Stream
+  runner. With `--npu` the runner probes first and fails with "no XDNA NPU
+  found (...); run without --npu to use the CPU" when there is none;
+  without `--npu` it never probes (cpu-tested,
+  `qwen3_guard.npu_runner`).
+- **Device memory.** One process-wide NPU (`Device::Open`, kept for the
+  process as lfm3's `Dense` keeps it) with only the programs the formats
+  need, their arenas sized from the model ("NPU plan" below) and rounded up
+  to 64 MiB. Matrices are never freed, so a process holds one npu backbone;
+  a second is refused with a message.
+
+#### Device arithmetic and what the emulation assumes
+
+`EmulatedGemm` reproduces the operand formats exactly as the host code packs
+them, read from gufo's `src/platform/npu/q8_gemm.cpp`, `bfp_gemm.cpp`,
+`host_ops.cpp` and the kernels `q8gemm.cc`, `bfpgemm.cc`/`.py` at 06aea4c2:
+
+| Part | Emulation | Basis |
+|---|---|---|
+| Q8_0 weights: int8 codes, one f16-rounded scale per 32 values; the residual plane of `q8x2` | the device path's own code (`q8_quant.cpp`, lfm3's `Quantize32`) | shared code |
+| Q8Gemm's per-slice int16 block scales `lround(scale / top x 32767)` and its int16 rows (round half away from zero, per row and slice) | restated from `Q8Gemm::Impl::Upload` and `Pack` | read |
+| Q8Gemm cores: int32 dots of 32 codes and 32 int16 values, times the int16 scale, summed in an int64 per slice | integer arithmetic (order-free) | read; exact by construction |
+| Q8Gemm unpack: `(float(hi) x 2^24 + float(lo & 0xFFFFFF)) x (row scale x top)` added to y slice by slice | the same float expression, no fused multiply-add (gufo builds `q8_gemm.cpp` without `-mfma`) | read; the slice order follows `Unpack`'s loops |
+| bfp16ebs8 of weights and rows: 8 values, a shared exponent, int8 mantissas rounded to nearest even | gufo's own `host::EncodeBfp16Blocks` | shared code |
+| BfpGemm kernel: per 64 inputs, the bf16 output tile loaded into an fp32 accumulator, 8 exact block dots added in order, stored back as bf16 (round to nearest even) | as described | **assumed**: read from the kernel source, never run; the order of the fp32 additions and the store's rounding are what could differ |
+
+The integer parts are exact by construction; the float parts are gufo's
+host expressions; only the BFP accumulation inside the kernel is an
+assumption. The emulation says nothing about speed, device faults, or
+whether the device computes what its kernel source says: those wait for the
+NPU lane ([HARDWARE.md](HARDWARE.md)), whose first step compares the device
+with this emulation product by product.
+
+#### NPU plan (cpu-tested, `qwen3_guard.npu_plan`)
+
+Computed host-only from gufo's Q8Gemm and BfpGemm layout and dispatch rules
+(`plan.cpp`), checked against the Stream checkpoint's config and
+safetensors header:
+
+Arena bytes per layer (MiB) and the shape each format uploads:
+
+| Product | n x k | q8x2: k uploaded, K slices, MiB | q8x1: k, slices, MiB | bfp16 MiB |
+|---|---|---|---|---|
+| qkv | 4096 x 1024 | 2048, 1, 8.50 | 1024, 1, 4.25 | 4.50 |
+| o | 1024 x 2048 | 4096, 2, 4.25 | 2048, 1, 2.12 | 2.25 |
+| gate_up | 6144 x 1024 | 2048, 1, 12.75 | 1024, 1, 6.38 | 6.75 |
+| down | 1024 x 3072 | 6144, 4, 6.38 | 3072, 2, 3.19 | 3.38 |
+| 28 layers | | **892.5** | **446.2** | **472.5** |
+
+Limits: Q8Gemm's arena 4 GiB, BfpGemm's 2 GiB; every format fits, and both
+Q8 copies together fit one Q8Gemm arena.
+
+Dispatches per forward (112 products: 4 per layer x 28):
+
+| Forward | q8x2 | q8x1 | bfp16 |
+|---|---|---|---|
+| push, 1-8 rows | 112 dispatches, one job each; weights streamed once (892.5 MiB) | 112; 446.2 MiB | 112; 472.5 MiB in 512-row bands, then 128-row bands (`bfpgemm_s`) from the 4th consecutive call of at most 128 rows |
+| push, 9-16 rows | 112 dispatches, two jobs each (8 rows per job): weights streamed twice (1785 MiB) | 112 (168 jobs); 595 MiB | as above |
+| user turn, 17-128 rows | 112 | 112 | 112 (2688 output tiles) |
+| user turn, 256 / 512 / 1024 rows | 139 / 220 / 410 | 112 / 166 / 302 | 112 / 112 / 167 |
+
+With bfp16 user turns and Q8 pushes, the NPU switches programs once into
+`q8gemm` at a stream's first push and once back at the next user turn, never
+between pushes (gufo's docs give 2-3 ms per switch, read). For q8x2, a push
+of 9-16 rows streams the weights twice; whether `rows_per_forward` 8 is
+faster than 16 is for the NPU lane to measure.
+
+K/V (host memory): 229,376 bytes per position; a stream at the default
+limits (1024 user + 2048 reply positions) 672 MiB (704.6 MB); the default
+budget, 5 streams, 3360 MiB.
+
+Pinned host memory (XRT buffers: arenas rounded up to 64 MiB, Q8Gemm's
+16 MiB + 16 MiB staging, BfpGemm's 6 lanes of 64 MiB + 64 MiB staging and
+2 MiB of instructions each), which the service's locked-memory limit must
+allow (gufo's install guide: `LimitMEMLOCK=infinity`):
+
+| Formats | Q8 arena | BFP arena | staging and instructions | pinned |
+|---|---|---|---|---|
+| q8x2 everywhere | 896 MiB | - | 32 MiB | 928 MiB |
+| q8x1 everywhere | 448 MiB | - | 32 MiB | 480 MiB |
+| bfp16 user turns, q8x2 pushes | 896 MiB | 512 MiB | 812 MiB | 2220 MiB |
+| bfp16 everywhere | - | 512 MiB | 780 MiB | 1292 MiB |
 
 ### CPU backend
 

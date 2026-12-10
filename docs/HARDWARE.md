@@ -1,8 +1,9 @@
 # Hardware bring-up
 
 As of 2026-12-10. Nothing in this repository has run on a GPU or an NPU. This
-file says how the GPU backend for Qwen3Guard-Gen is to be run for the first
-time, and what it must show. Labels as in [STATUS.md](STATUS.md).
+file says how the GPU backend for Qwen3Guard-Gen and the NPU backend for
+Qwen3Guard-Stream are to be run for the first time, and what they must show.
+Labels as in [STATUS.md](STATUS.md).
 
 ## HIP Gen backend: written, compiled, not run
 
@@ -157,3 +158,133 @@ both in STATUS.md as measured, with the machine's load.
   make them opt-in.
 - **Stream on the GPU** is not planned (the owner's placement: Stream on the NPU);
   the Stream runner refuses `--guard-backend hip`.
+
+## NPU Stream backend: written, compiled, not run
+
+| What | State |
+|---|---|
+| `src/backbone/npu/` (backbone, Q8_0 planes, device Gemm over gufo's `Q8Gemm`/`BfpGemm`) | compiled (in-tree build of gufo v0.41.0 and `gufo extension install`) |
+| Host code with an exact FP32 product | cpu-tested: the CPU backend's bits (`qwen3_guard.npu_backbone`) |
+| Number formats (q8x2, q8x1, bfp16), emulated on the CPU | cpu-tested: `qwen3_guard.npu_backbone` (synthetic) and `qwen3_guard.npu_emulation` (the 60 stream conversations): emulated (format-level), not device. Table in [QUALITY.md](QUALITY.md) |
+| Plan arithmetic (arenas, dispatches, K/V, pinned memory) | cpu-tested: `qwen3_guard.npu_plan`; numbers in [DESIGN.md](DESIGN.md) "NPU plan" |
+| `--npu` without an NPU: clear failure; without `--npu`: CPU, no probe | cpu-tested: `qwen3_guard.npu_runner` |
+| `qwen3_guard.npu_device` (the NPU test, labels `npu;xdna`) | compiled, never run |
+| Anything on an NPU | not run: compute-host has no `/dev/accel` today |
+
+### Before the first run
+
+- **the owner's supervised reboot** (design 8.2 `guard-hw-iommu-gate`): IOMMU on
+  (`iommu=pt` or the default instead of `amd_iommu=off`), the `amdxdna`
+  driver and firmware, XRT (`xrt-amdxdna`), and the fabric-clock unit. The
+  deployment-config' AGENTS.md still records the NPU path as decommissioned; the owner
+  amends it. Until then, do not run anything below.
+- **runtime-test has no NPU option** (read: it binds `/dev/kvm`, `/dev/kfd`
+  and one render node, never `/dev/accel`). The NPU lane needs an
+  `--allow-accel /dev/accel/accel<N>` option in the wrapper (deployment-config) first;
+  not done here. The commands below write it as `$ALLOW_NPU`.
+- **Locked memory.** XRT pins the arenas and staging buffers: 928 MiB for
+  q8x2 everywhere, 2220 MiB for bfp16 user turns with q8x2 pushes (DESIGN.md
+  "NPU plan"). The process's `RLIMIT_MEMLOCK` must allow that
+  (`LimitMEMLOCK=infinity` for a service, gufo's install guide; check
+  `ulimit -l` in the test shell).
+- **Designs.** gufo 0.41.0 installs `share/gufo/npu/q8gemm` and
+  `share/gufo/npu/bfpgemm` (with `bfpgemm_s`); `FindDesign` finds them
+  beside the gufo executable. In-tree test executables find the build's
+  copy.
+- **One model per process.** The npu backend's arenas are never freed; a
+  second npu backbone in the same process is refused.
+
+Variables, as in the execution recipes:
+
+```sh
+REPO=qwen3-guard-gufo-extension
+EXT=/var/tmp/extension-tests/$REPO
+B=/var/tmp/extension-tests/$REPO.build
+S=/opt/models/weights/gufoext-qwen3guard-stream-0.6b
+T=$B/extensions/build/qwen3_guard/build
+ALLOW_NPU="--allow-accel /dev/accel/accel0"   # not in runtime-test yet
+```
+
+### Steps and gates
+
+Run in order; stop at the first failure and report it.
+
+**1. Probe (no program opened).** `gufo diagnose` and the probe the runner
+uses. Gate: one XDNA NPU (`amdxdna` under `/sys/class/accel`);
+`qwen3_guard.npu_runner` now prints `SKIP  this machine has an NPU` for the
+no-NPU check and still passes.
+
+```sh
+ls /sys/class/accel; ulimit -l
+runtime-test $ALLOW_NPU -- $T/qwen3_guard_npu_runner_test
+```
+
+**2. One-layer numerics** (first NPU execution; part 1 of
+`qwen3_guard.npu_device`, which stops at its first failure): layer 0's four
+products in q8x2, q8x1 and bfp16 for 1, 7, 16 and 200 rows, on the device
+against `EmulatedGemm` and printed with device times. Gates: the Q8 formats
+give the emulation's bits (their integer parts are exact and the host
+unpack is the emulation's expression); bfp16 within 2 bf16 units of the
+emulation (the kernel's fp32 accumulation order is the emulation's
+assumption). If bfp16 differs by more, fix the emulation to the device and
+rerun step 4 of the CPU lane (`qwen3_guard.npu_emulation --config all`)
+before choosing formats again.
+
+**3. Stream parity** (part 2): the 60 conversations through the device
+backbone in the default formats, against the CPU backend and against the
+emulation. Gate 4 (design section 7, fixed before any run): risk argmax
+agreement >= 99 % of rows, probability max abs diff <= 0.02, debounce flags
+equal on >= 98 % of streams; KL against the CPU backend reported (lfm3's
+precedent 8.2e-3). The device should also match the emulation of the same
+formats to the step-2 tolerances.
+
+**4. Chunk latency, 1 and 4 streams** (part 3): the longest replies pushed
+in 16-byte chunks, one stream, then four streams pushing at once (the
+session manager serializes them). Reported, not gated (design gate 6):
+p50/p95/max per push. Context: 112 dispatches per forward (DESIGN.md "NPU
+plan"), about 90 us each for BfpGemm (gufo's docs, read), so about 10 ms
+per forward plus host attention; a push of 9-16 rows streams the q8x2
+weights twice. Compare `rows_per_forward` 8 and 16 here.
+
+**5. K/V residency and replay** (part 4): four interleaved streams give each
+stream's `classify` bits (K/V per stream in host memory, nothing evicted),
+and `replay` gives `classify`'s bits.
+
+Steps 2 to 5 in one run (`--out` writes every number):
+
+```sh
+runtime-test $ALLOW_NPU -- env GUFO_QWEN3_GUARD_STREAM_MODEL=$S \
+  ctest --test-dir $B -R '^qwen3_guard\.npu_device$' --output-on-failure
+# or directly, with a report:
+runtime-test $ALLOW_NPU -- env GUFO_QWEN3_GUARD_STREAM_MODEL=$S \
+  $T/qwen3_guard_npu_device_test --out /var/tmp/extension-tests/$REPO.npu-device.json
+```
+
+**6. Through gufo, then soak beside Flash-Next** (design 8.2
+`guard-hw-concurrency-soak`; needs the GPU lane's agreement, since
+Flash-Next is the production model on the GPU):
+
+```sh
+gufo extension install $EXT
+runtime-test $ALLOW_NPU -- gufo serve decision --model $S --npu --port 8741
+curl -s localhost:8741/v1/systemone -d '{"op":"status"}'
+```
+
+Then, with Flash-Next serving as usual, drive streams through
+`/v1/systemone` (open, user, 16-byte pushes, close) for 30 minutes at 1 and
+at 4 concurrent streams while Flash-Next answers its own load. Gates: no NPU
+or GPU fault, no hang (every push answers within 10 s), every replayed
+stream equal to its first run, Flash-Next's decode tokens/s within 5 % of a
+run without the guard, and the guard's push p95 recorded. Stop at once on a
+device fault; Halogen's notes warn of GPU+NPU hangs with Flash resident.
+
+### Follow-ups decided by these steps
+
+- **Formats.** The default (QUALITY.md) is chosen from the emulation; step 3
+  confirms or changes it on the device. Keep the emulation and the device in
+  agreement (step 2) so later changes can be judged on the CPU.
+- **Overlap.** lfm3 overlaps host work with NPU dispatches across prefill
+  passes; this backend runs them in turn. Add the overlap if step 4 shows
+  user turns dominate.
+- **Rows per forward.** 16 (the Q8Gemm limit) or 8 (one Q8Gemm job per
+  product), from step 4.

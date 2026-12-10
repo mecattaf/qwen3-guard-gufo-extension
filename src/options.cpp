@@ -33,6 +33,34 @@ bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
   return true;
 }
 
+bool ReadStreamBackend(const gufo::ext::ParsedOptions& options,
+                       backbone::BackboneOptions* out, std::string* error) {
+  bool given = false;
+  if (!ReadBackboneOptions(options, out, error, &given))
+    return false;
+  const auto* npu = gufo::ext::FindOption<bool>(options, kNpuOption);
+  if (npu != nullptr && *npu) {
+    if (given && out->backend != backbone::Backend::kNpu) {
+      if (error != nullptr)
+        *error = std::string(kNpuOption) + " conflicts with " + kBackendOption +
+                 " " + std::string(backbone::BackendName(out->backend));
+      return false;
+    }
+    out->backend = backbone::Backend::kNpu;
+  }
+  if (out->backend == backbone::Backend::kHip) {
+    // The hip backend keeps no K/V between calls (it re-runs a sequence from
+    // its start), which suits Gen's one-shot verdicts, not a stream that
+    // grows token by token.
+    if (error != nullptr)
+      *error =
+          "the hip backend serves qwen3guard-gen only; qwen3guard-stream runs "
+          "on cpu or, with --npu, on the NPU";
+    return false;
+  }
+  return true;
+}
+
 backbone::Backend ChooseGenBackend(bool given, backbone::Backend named,
                                    const backbone::BackendFactories& factories) {
   if (given)

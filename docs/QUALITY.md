@@ -123,7 +123,7 @@ rows, the checkpoint's own streaming loop as reference):
 | Backend | State |
 |---|---|
 | HIP Gen | written, compiled, not run: no results. Gates below, fixed before the first run |
-| NPU Stream | not written yet |
+| NPU Stream | written, compiled, not run on an NPU; its number formats emulated on the CPU (pending, below) |
 
 ## HIP Gen gates (provisional, not run)
 

@@ -12,7 +12,13 @@
 //        kernels (src/backbone/hip). Written and compiled, not yet run. Its
 //        states keep token ids, not K/V: every Forward re-runs the sequence
 //        from position 0 (KeepsKv() is false);
-//   npu  (planned) Stream on the XDNA NPU, after lfm3's npu/ backbone.
+//   npu  Stream on the XDNA NPU (src/backbone/npu), after lfm3's npu/
+//        backbone: products on gufo's Q8Gemm/BfpGemm programs, host ops in
+//        FP32, K/V per state in host memory. Written and compiled, not yet
+//        run on an NPU; its number formats are judged on the CPU by an
+//        emulation. A row's result depends on its tokens and on its
+//        forward's format (forwards of at most 16 rows take the few-row
+//        format), not on anything else.
 // This header holds no guard types, so other Qwen3 models can reuse it.
 #pragma once
 
@@ -27,6 +33,7 @@
 #include <vector>
 
 #include "src/backbone/config.hpp"
+#include "src/backbone/npu/gemm.hpp"
 
 namespace gufo::models::qwen3_guard::backbone {
 
@@ -144,19 +151,29 @@ struct BackboneOptions {
   // The vocabulary rows PrefillLast is asked for most (the label tokens); hip
   // reads them on the device in the same pass. The cpu backend ignores them.
   std::vector<std::int32_t> readout_ids;
+  // The npu backend's weight formats: `few` for forwards of at most 16 rows
+  // (Stream pushes), `many` above (user turns). Others ignore them.
+  npu::NpuFormats npu_formats;
 };
 
 using BackboneFactory = std::unique_ptr<Backbone> (*)(
     const std::string& dir, const BackboneOptions& options, std::string* err);
 
 // Backends built outside this library. The hip backend lives in the
-// gufo_qwen3_guard_hip target, which only HIP builds have; the provider passes
-// its factory in (src/provider.cpp). Null: not part of this build.
+// gufo_qwen3_guard_hip target, which only HIP builds have; the npu backend's
+// device half in gufo_qwen3_guard_npu (src/backbone/npu/device_gemm.cpp, the
+// only code that names gufo::npu). The provider passes their factories in
+// (src/provider.cpp). Null: not part of this build.
 struct BackendFactories {
   BackboneFactory hip{nullptr};
   // Number of usable GPUs for the hip backend (gfx1151). Called only to pick
   // a default backend, never in a build without hip.
   int (*hip_devices)(){nullptr};
+  BackboneFactory npu{nullptr};
+  // XDNA NPUs present (gufo::npu::ProbeDevices()). When set, the npu factory
+  // is called only after it finds one. Tests that pass an emulated npu
+  // factory leave it null.
+  int (*npu_devices)(){nullptr};
 };
 
 // Loads <dir>/config.json and <dir>/model.safetensors onto `options.backend`.

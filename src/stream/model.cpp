@@ -30,7 +30,7 @@ std::unique_ptr<StreamModel> StreamModel::Load(const std::string& dir,
   std::unique_ptr<StreamModel> m(new StreamModel());
   backbone::BackboneOptions bo = options.backbone;
   bo.output_head = false;  // the Stream checkpoint has no lm_head
-  m->backbone_ = backbone::CreateBackbone(dir, bo, err);
+  m->backbone_ = backbone::CreateBackbone(dir, bo, err, options.factories);
   if (!m->backbone_)
     return nullptr;
   const backbone::Config& cfg = m->backbone_->config();

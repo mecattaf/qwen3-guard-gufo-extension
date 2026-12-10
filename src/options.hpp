@@ -1,8 +1,11 @@
 // Command-line options the guard providers declare in extension.json:
 //   --guard-backend cpu|hip|npu   backbone backend. Gen's default: hip when
 //                                 the build has it and a gfx1151 GPU is
-//                                 present, else cpu. Stream's default: cpu.
-//                                 npu is planned and fails until built
+//                                 present, else cpu (Gen refuses npu).
+//                                 Stream's default: cpu; npu as --npu
+//   --npu                         qwen3guard-stream on the XDNA NPU; fails
+//                                 with a clear message when no NPU is found
+//                                 (the convention of gufo's own NPU models)
 //   --guard-threads N             CPU backend worker threads (default
 //                                 min(hardware threads, 16))
 // and for qwen3guard-stream (src/stream/session.hpp "Limits"):
@@ -23,6 +26,7 @@
 namespace gufo::models::qwen3_guard {
 
 inline constexpr char kBackendOption[] = "--guard-backend";
+inline constexpr char kNpuOption[] = "--npu";
 inline constexpr char kThreadsOption[] = "--guard-threads";
 inline constexpr char kStreamSessionsOption[] = "--guard-stream-sessions";
 inline constexpr char kStreamUserTokensOption[] = "--guard-stream-user-tokens";
@@ -37,6 +41,12 @@ inline constexpr char kStreamKvMibOption[] = "--guard-stream-kv-mib";
 bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
                          backbone::BackboneOptions* out, std::string* error,
                          bool* backend_given = nullptr);
+
+// Stream's backend: npu with --npu (an error with --guard-backend naming
+// another), else --guard-backend, else cpu. hip is refused here (it keeps no
+// K/V between calls). Returns false with *error.
+bool ReadStreamBackend(const gufo::ext::ParsedOptions& options,
+                       backbone::BackboneOptions* out, std::string* error);
 
 // Gen's backend: the one named when `given`; otherwise hip when the build has
 // it (factories.hip) and factories.hip_devices() finds a usable GPU, else

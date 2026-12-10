@@ -2,8 +2,10 @@
 // of every build. The GPU (hip) backend lives in the gufo_qwen3_guard_hip
 // target, which only HIP builds have; its factory is passed in by the
 // provider (src/provider.cpp, CreateHipBackbone), so this library never links
-// HIP. The NPU backend is planned. A backend that is not part of the build is
-// reported, never replaced silently.
+// HIP. The NPU backend's host code is here (src/backbone/npu/npu_backbone.cpp);
+// its device factory comes from the provider the same way, and is called only
+// after factories.npu_devices finds an NPU. A backend that is not part of the
+// build, or has no device, is reported, never replaced silently.
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -49,6 +51,16 @@ std::unique_ptr<Backbone> CreateBackbone(const std::string& dir,
         return factories.hip(dir, options, err);
       break;
     case Backend::kNpu:
+      if (factories.npu != nullptr) {
+        if (factories.npu_devices != nullptr && factories.npu_devices() <= 0) {
+          if (err != nullptr)
+            *err =
+                "no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node "
+                "under /sys/class/accel); run without --npu to use the CPU";
+          return nullptr;
+        }
+        return factories.npu(dir, options, err);
+      }
       break;
   }
   if (err != nullptr)

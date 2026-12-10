@@ -11,6 +11,12 @@ reader (`config.cpp`), the safetensors header handling and last-layer trim
 request text with the tokenizer calls (`prompt.cpp`). Each adapted file says
 so in its header.
 
+The NPU backend (`src/backbone/npu/`) links gufo's NPU programs through
+`<gufo/ext/experimental/npu.hpp>` and restates the layout and dispatch rules
+of `src/platform/npu/q8_gemm.cpp` and `bfp_gemm.cpp` (`plan.cpp`) and their
+operand formats (`emulated_gemm.cpp`, which calls gufo's
+`host::EncodeBfp16Blocks`).
+
 Copied with small changes into `src/backbone/hip/` (the GPU backend for
 Qwen3Guard-Gen): the engine (`engine.cpp`, `engine.hpp`), the kernels
 (`hip/kernels.hip`, `hip/kernels.hpp`) and the GEMM, attention, K/V-prep and
@@ -25,6 +31,14 @@ with its SHA-256 and changes. The MIT licence text is the same as this repositor
 Copyright (c) 2026 gufo contributors. https://github.com/gufo-org/lfm3-gufo-extension
 at 53d92491ea26dc0af8f79fe2e661fca1925bf634. The persistent thread pool and
 its contiguous row split follow `npu/host_ops.hpp`.
+
+The NPU backend in `src/backbone/npu/` is adapted from the same repository's
+`npu/` at cd7b8514bfced4d125a32dc990d6e0df71eaa9da (v0.7.0): `Quantize32`
+and the two-plane Q8_0 treatment of non-Q8_0 weights (`npu/dense.cpp`),
+the process-wide NPU and the Q8Gemm/BfpGemm product call, and the layer and
+chunk pattern of `npu/backbone.cpp`. [UPSTREAM.md](UPSTREAM.md) lists every
+file with its SHA-256. The MIT licence text is the same as this repository's
+[LICENSE](LICENSE), with the copyright line above.
 
 ## pplx-decider gufo extension (MIT, pattern only)
 

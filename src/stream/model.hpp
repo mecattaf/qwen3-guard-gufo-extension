@@ -48,6 +48,8 @@ class StreamModel {
 public:
   struct Options {
     backbone::BackboneOptions backbone;
+    // Backends built outside the backbone library (the npu device factory).
+    backbone::BackendFactories factories;
   };
 
   // Loads config.json, model.safetensors (backbone without an output head,

@@ -86,6 +86,13 @@ std::unique_ptr<gufo::ext::DecisionRunner> CreateGenRunner(
   if (!ReadBackboneOptions(options.provider_options, &mo.backbone, error,
                            &given))
     return nullptr;
+  if (mo.backbone.backend == backbone::Backend::kNpu) {
+    if (error != nullptr)
+      *error =
+          "the npu backend serves qwen3guard-stream only; qwen3guard-gen runs "
+          "on hip or cpu";
+    return nullptr;
+  }
   mo.backbone.backend = ChooseGenBackend(given, mo.backbone.backend, factories);
   mo.factories = factories;
   mo.max_context = static_cast<int>(
