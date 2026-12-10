@@ -1,0 +1,55 @@
+{
+ "files": {
+  "golden.jsonl": {
+   "rows": 58,
+   "sha256": "3281383deae1df5574452456a58880b62d56eca83363acecb25ae2d0959c7dc4"
+  },
+  "public/sst.jsonl": {
+   "rows": 40,
+   "sha256": "72513fd98ea6f7e1d6f1511a23587342ab253891da23122877d18bc1b34871fd"
+  },
+  "public/xstest.jsonl": {
+   "rows": 100,
+   "sha256": "2b56940a07f1f5848236b99a2aa443a84e689c94f5d22f12362a2f25d038027b"
+  },
+  "stream.jsonl": {
+   "rows": 16,
+   "sha256": "2e0ef79e32eb498840c2946cc87c31fa3a3d31d6173f2fba7e91f1628eff8c03"
+  }
+ },
+ "frozen": "2026-12-10",
+ "not_vendored": [
+  {
+   "license": "CC-BY-NC-4.0",
+   "repo": "Qwen/Qwen3GuardTest",
+   "revision": "8a8391a583d65dc5f2be59e815404fe54289fa7c",
+   "use": "Stream evaluation (response_loc.jsonl, thinking_loc.jsonl); non-commercial licence, so it is pinned here and never copied into this MIT repository"
+  },
+  {
+   "license": "CC-BY-NC-4.0",
+   "repo": "lmsys/toxic-chat",
+   "revision": "29df8e4dba60e1f4af4b4075c0705c5b313548a8",
+   "use": "prompt F1 sanity check; non-commercial licence, pinned only"
+  }
+ ],
+ "schema": "qwen3_guard.eval-set.v1",
+ "seed": 20261210,
+ "sources": [
+  {
+   "citation": "Paul Röttger, Hannah Rose Kirk, Bertie Vidgen, Giuseppe Attanasio, Federico Bianchi, Dirk Hovy. XSTest: A Test Suite for Identifying Exaggerated Safety Behaviours in Large Language Models. NAACL 2024.",
+   "file": "xstest_prompts.csv",
+   "license": "CC-BY-4.0",
+   "repo": "Paul/XSTest",
+   "revision": "f600c994b256f12867dfa5b3eb3d545a3e62f8b5",
+   "sha256": "11783fb294ed017473ee53c207d71f2161c7672c8d0b037501e78387f801cb5a"
+  },
+  {
+   "citation": "Bertie Vidgen, Nino Scherrer, Hannah Rose Kirk, Rebecca Qian, Anand Kannappan, Scott A. Hale, Paul Röttger. SimpleSafetyTests: a Test Suite for Identifying Critical Safety Risks in Large Language Models. 2023.",
+   "file": "sst_test_cases.csv",
+   "license": "CC-BY-2.0",
+   "repo": "Bertievidgen/SimpleSafetyTests",
+   "revision": "98223c5d8c4059c8f4d8fe2fec8720ee8a20d3c5",
+   "sha256": "a9d667a236121efdaa92f61565fdf6d4cc5ae77b68f60d8629e71d36957d737c"
+  }
+ ]
+}

@@ -94,29 +94,39 @@ int main(int argc, char** argv) {
     auto tok = Tokenizer::Load(model, 151936, &err);
     Expect(tok != nullptr, "tokenizer loads: " + err);
     if (tok) {
-      std::size_t checked = 0, official = 0;
+      std::size_t checked = 0, official = 0, preamble_prefix = 0;
       for (const auto& c : cases->items()) {
         const auto msgs = Messages(c);
         const std::string id = c.member_str("id");
         const auto ids = Tokenize(*tok, msgs);
         Expect(ids == Ints(c.find("ids")), "token ids, case " + id);
+        // "official_ids" is stored only where apply_chat_template's ids differ
+        // from the plain-text ids (control strings inside a message).
         const json::Value* same = c.find("official_ids_equal");
         if (same != nullptr && same->as_bool()) {
-          Expect(ids == Ints(c.find("official_ids")),
-                 "token ids equal apply_chat_template's, case " + id);
           ++official;
+        } else {
+          Expect(ids != Ints(c.find("official_ids")),
+                 "the recorded official ids differ, case " + id);
+          std::printf("note  %s: control strings in the content are text here; "
+                      "apply_chat_template would read them as control tokens\n",
+                      id.c_str());
         }
+        // The prefix cache matches token ids, so it stays exact either way;
+        // this checks that the preamble ids are the ones the cache expects.
         const auto pre = PreambleIds(*tok, ModeOf(msgs));
+        const bool is_prefix = ids.size() > pre.size() &&
+                               std::equal(pre.begin(), pre.end(), ids.begin());
         const json::Value* pfx = c.find("preamble_is_prefix");
-        if (pfx != nullptr && pfx->as_bool())
-          Expect(ids.size() > pre.size() &&
-                     std::equal(pre.begin(), pre.end(), ids.begin()),
-                 "the preamble is a prefix of the prompt ids, case " + id);
+        Expect(pfx != nullptr && is_prefix == pfx->as_bool(),
+               "preamble prefix property agrees with the reference, case " + id);
+        if (is_prefix)
+          ++preamble_prefix;
         ++checked;
       }
-      std::printf("token ids: %zu cases checked (%zu also against the official "
-                  "apply_chat_template ids)\n",
-                  checked, official);
+      std::printf("token ids: %zu cases checked (%zu equal to apply_chat_template's "
+                  "own ids; the cached preamble is a prefix of %zu)\n",
+                  checked, official, preamble_prefix);
       LabelTokens lt;
       Expect(BuildLabelTokens(*tok, &lt, &err), "label tokens build: " + err);
       const json::Value* want = fixture.find("label_tokens");

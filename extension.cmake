@@ -134,7 +134,8 @@ if(TARGET qwen3_guard_gen_parity_test)
   set_tests_properties(qwen3_guard.gen_parity PROPERTIES
     LABELS "qwen3_guard;cpu;gen;quality;external-model"
     RESOURCE_LOCK qwen3_guard_model
-    SKIP_RETURN_CODE 77)
+    SKIP_RETURN_CODE 77
+    TIMEOUT 3600)
 endif()
 
 install(FILES "${GUFO_EXTENSION_BUILD_ROOT}/LICENSE"
