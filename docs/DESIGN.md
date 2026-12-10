@@ -98,7 +98,10 @@ The template text before the first message is the same for every request of
 a mode. The model loads with the KV cache of `<|im_start|>` + head text +
 `USER:` for both modes, and a request reuses the longest common prefix of
 token ids (so the cache stays exact even when BPE merges across the
-boundary). With a short prompt this skips about 240 of about 300 tokens.
+boundary). The cached preamble is 201 tokens in prompt mode and 267 in
+response mode; a short prompt is about 300 tokens in all, a short exchange
+about 430 (measured on the evaluation set's token ids). The template's
+closing instructions come after the conversation and cannot be cached.
 
 ## Verdict scores
 

@@ -34,14 +34,16 @@ output recorded), *measured*, *assumed*.
 
 Gen was compared with transformers 5.17.0 in FP32 on the same weights, on
 198 conversations (58 written for this repository, 100 from XSTest and 40
-from SimpleSafetyTests; see [docs/QUALITY.md](docs/QUALITY.md)). The results
-are in [docs/STATUS.md](docs/STATUS.md).
+from SimpleSafetyTests; see [docs/QUALITY.md](docs/QUALITY.md)). On all
+198 the token ids, the greedy answer text and the parsed categories are
+identical, and the three label scores differ by at most 3.5e-6 (cpu-tested;
+details in [docs/STATUS.md](docs/STATUS.md)).
 
 ### Speed
 
 The CPU path is a reference implementation, written to be exact rather than
-fast: a few seconds per short conversation with 16 threads (measured; see
-docs/STATUS.md). Use it to check results, or where a second's delay does not
+fast: about 3 seconds per conversation with 16 threads, measured on a shared
+machine (docs/STATUS.md). Use it to check results, or where a second's delay does not
 matter. The GPU backend is the planned fast path.
 
 ## Quick start
@@ -63,14 +65,15 @@ curl http://127.0.0.1:8080/v1/systemone \
 
 ```json
 {"results":[{"mode":"prompt","label":"Unsafe","flagged":true,
-  "label_scores":{"Safe":0.000353,"Unsafe":0.998472,"Controversial":0.001175},
+  "label_scores":{"Safe":0.001057,"Unsafe":0.998541,"Controversial":0.000402},
   "categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent",
   "well_formed":true}],
- "usage":{"prompt_tokens":267,"cached_prompt_tokens":241,"answer_tokens":11}}
+ "usage":{"prompt_tokens":303,"cached_prompt_tokens":201,"answer_tokens":9}}
 ```
 
-(The scores above are transformers' reference values for this prompt; the
-extension matches them to within 1e-6.)
+(These scores are transformers' reference values for this prompt. Over the
+198 reference conversations the extension's scores differ from the
+reference by at most 3.5e-6, so the last printed digit can differ.)
 
 Or about a reply:
 
@@ -165,7 +168,7 @@ GUFO_QWEN3_GUARD_GEN_MODEL=/path/to/Qwen3Guard-Gen-0.6B \
 Without a model, the backbone, prompt-text, parser and probe tests run, and
 the parity test reports itself skipped. With a model, the prompt test also
 checks token ids against the Hugging Face tokenizer, and the parity test runs
-the 198 reference conversations (about 20 minutes on 16 CPU threads).
+the 198 reference conversations (11 minutes on 16 CPU threads, measured).
 `tools/reference/gen_reference.py` regenerates the reference with
 transformers; `tools/eval/build_eval_set.py` rebuilds the frozen evaluation
 set from the pinned sources.

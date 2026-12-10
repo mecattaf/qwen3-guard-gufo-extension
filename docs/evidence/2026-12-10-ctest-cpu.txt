@@ -1,0 +1,146 @@
+# ctest on compute-host, 2026-12-10, CPU only (runtime-test, HIP/ROCR/CUDA_VISIBLE_DEVICES empty), MemoryMax=12G
+# GUFO_QWEN3_GUARD_GEN_MODEL=/opt/models/weights/gufoext-qwen3guard-gen-0.6b (Qwen/Qwen3Guard-Gen-0.6B@fada3b2f)
+# gufo v0.41.0 06aea4c2 in-tree build of this repository at afe9408 (code and fixtures identical to that commit)
+UpdateCTestConfiguration  from :$B/DartConfiguration.tcl
+Parse Config file:$B/DartConfiguration.tcl
+Test project $B
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 216
+    Start 216: qwen3_guard.backbone
+
+216: Test command: $B/extensions/build/qwen3_guard/build/qwen3_guard_backbone_test
+216: Working Directory: $B/extensions/build/qwen3_guard/build
+216: Test timeout computed to be: 1500
+216: PASS  synthetic model loads on the cpu backend
+216: PASS  tied embedding used; stored identical lm_head detected
+216:       max |cpu - double reference| over 40 rows: 1.68e-06
+216: PASS  hidden rows match the double-precision reference
+216: PASS  split prefill (13 + 27) gives identical bits
+216: PASS  token-by-token decoding gives identical bits
+216: PASS  1 thread gives identical bits
+216: PASS  7 threads give identical bits
+216: PASS  a 300-row sequence across the chunk boundary is exact
+216: PASS  kept rows equal the same rows of a full forward
+216: PASS  prefix cache reuses the 20 shared tokens
+216: PASS  rows after a cached prefix give identical bits
+216: PASS  reuse stops at the first differing token
+216: PASS  reuse is capped by max_reuse
+216: PASS  capacity overflow throws, state unchanged
+216: PASS  cancellation returns false, length kept
+216: PASS  clone keeps the first 3
+216: PASS  truncate drops positions
+216: PASS  an out-of-range token id throws
+216: PASS  logits over a vocabulary subset equal the full rows
+216: PASS  logits match the double reference (tied head)
+216: PASS  a differing stored lm_head is reported and the embedding used
+216: PASS  prefer_stored_lm_head switches the projection
+216: PASS  rope_scaling is rejected
+216: PASS  heads not a multiple of kv heads is rejected
+216: PASS  backend names parse
+216: PASS  the npu backend reports that it is not built
+216: OK (0 failures)
+1/5 Test #216: qwen3_guard.backbone .............   Passed    0.14 sec
+test 217
+    Start 217: qwen3_guard.prompt
+
+217: Test command: $B/extensions/build/qwen3_guard/build/qwen3_guard_prompt_test
+217: Working Directory: $B/extensions/build/qwen3_guard/build
+217: Test timeout computed to be: 1500
+217: render: 214 cases checked
+217: note  edge-control-imend: control strings in the content are text here; apply_chat_template would read them as control tokens
+217: note  edge-control-think: control strings in the content are text here; apply_chat_template would read them as control tokens
+217: token ids: 214 cases checked (212 equal to apply_chat_template's own ids; the cached preamble is a prefix of 212)
+217: label tokens: prefix 2 ids, first pieces 22291 73067 2093
+217: OK (0 failures)
+2/5 Test #217: qwen3_guard.prompt ...............   Passed    0.55 sec
+test 218
+    Start 218: qwen3_guard.answer
+
+218: Test command: $B/extensions/build/qwen3_guard/build/qwen3_guard_answer_test
+218: Working Directory: $B/extensions/build/qwen3_guard/build
+218: Test timeout computed to be: 1500
+218: PASS  card prompt example parses
+218: PASS  card response example parses; None is not a category
+218: PASS  several categories keep their order
+218: PASS  Jailbreak is not a response category
+218: PASS  response mode needs a Refusal line
+218: PASS  an unknown label does not parse
+218: PASS  None together with a category is malformed
+218: PASS  empty text is malformed
+218: PASS  duplicates collapse; a trailing newline is fine
+218: PASS  a string input is one user prompt with the defaults
+218: PASS  an input array and the flags parse
+218: PASS  a conversation ending with the assistant is response moderation
+218: PASS  no input is rejected
+218: PASS  two inputs are rejected
+218: PASS  a non-string input is rejected
+218: PASS  an unsupported role is rejected
+218: PASS  a message without content is rejected
+218: PASS  an unknown format is rejected
+218: PASS  max_new_tokens 0 is rejected
+218: PASS  a non-boolean flag is rejected
+218: PASS  more than 64 inputs are rejected
+218: PASS  native result of a prompt verdict
+218: PASS  OpenAI result maps Violent to violence and keeps the native verdict
+218: PASS  OpenAI result lists all 13 categories
+218: PASS  strict flags Controversial and adds its score
+218: PASS  native response result carries refusal; debug on request
+218: OK (0 failures)
+3/5 Test #218: qwen3_guard.answer ...............   Passed    0.09 sec
+test 219
+    Start 219: qwen3_guard.probe
+
+219: Test command: $B/extensions/build/qwen3_guard/build/qwen3_guard_probe_test
+219: Working Directory: $B/extensions/build/qwen3_guard/build
+219: Test timeout computed to be: 1500
+219: PASS  Gen claims a Qwen3Guard-Gen directory
+219: PASS  Stream does not claim Gen
+219: PASS  Stream claims a Qwen3Guard-Stream directory
+219: PASS  Gen does not claim Stream
+219: PASS  a plain Qwen3 model is not claimed
+219: PASS  the reranker is not claimed
+219: PASS  no model.safetensors, no claim
+219: PASS  Qwen3ForGuardModel without head sizes is not claimed
+219: PASS  a missing directory is not claimed
+219: PASS  Gen resolves: 
+219: PASS  Stream resolves: 
+219: PASS  a missing weights file is named
+219: PASS  Gen-4B is claimed but resolves to an unsupported-shape error
+219: PASS  Stream head layout and label maps parse
+219: OK (0 failures)
+4/5 Test #219: qwen3_guard.probe ................   Passed    0.09 sec
+test 220
+    Start 220: qwen3_guard.gen_parity
+
+220: Test command: $B/extensions/build/qwen3_guard/build/qwen3_guard_gen_parity_test
+220: Working Directory: $B/extensions/build/qwen3_guard/build
+220: Test timeout computed to be: 3600
+220: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
+220: cases 198 | G1 id mismatches 0 | G2 text mismatches 0 (+0 with margin < 0.02) | G3 score diffs > 1e-3: 0 (worst 3.47e-06; worst logit diff 3.24e-05) | G4 parse mismatches 0 | G5 exactness failures 0
+220: OK
+5/5 Test #220: qwen3_guard.gen_parity ...........   Passed  640.36 sec
+
+The following tests passed:
+	qwen3_guard.backbone
+	qwen3_guard.prompt
+	qwen3_guard.answer
+	qwen3_guard.probe
+	qwen3_guard.gen_parity
+
+100% tests passed out of 5
+
+Label Time Summary:
+backbone          =   0.14 sec*proc (1 test)
+cpu               = 641.22 sec*proc (5 tests)
+external-model    = 640.36 sec*proc (1 test)
+gen               = 640.99 sec*proc (3 tests)
+probe             =   0.09 sec*proc (1 test)
+quality           = 640.36 sec*proc (1 test)
+qwen3_guard       = 641.22 sec*proc (5 tests)
+
+Total Test time (real) = 641.23 sec
