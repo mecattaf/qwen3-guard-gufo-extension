@@ -44,6 +44,9 @@ public:
   [[nodiscard]] std::vector<std::int32_t> EncodeText(
       std::string_view text) const;
   [[nodiscard]] std::string Decode(std::span<const std::int32_t> ids) const;
+  // The bytes one token stands for (a byte-level piece may hold part of a
+  // UTF-8 character), for mapping tokens back to text offsets.
+  [[nodiscard]] std::string TokenBytes(std::int32_t id) const;
   // The id of a control token such as "<|im_start|>".
   [[nodiscard]] std::optional<std::int32_t> Control(
       std::string_view token) const;

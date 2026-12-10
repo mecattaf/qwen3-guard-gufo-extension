@@ -28,4 +28,36 @@ bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
   return true;
 }
 
+bool ReadStreamLimitOptions(const gufo::ext::ParsedOptions& options,
+                            StreamLimitOptions* out, std::string* error) {
+  auto read = [&](const char* name, long long lo, long long hi,
+                  long long* value) {
+    if (const auto* v = gufo::ext::FindOption<std::int64_t>(options, name)) {
+      if (*v < lo || *v > hi) {
+        if (error != nullptr)
+          *error = std::string(name) + " must be from " + std::to_string(lo) +
+                   " to " + std::to_string(hi);
+        return false;
+      }
+      *value = *v;
+    }
+    return true;
+  };
+  long long sessions = out->sessions, user = out->user_tokens,
+            reply = out->response_tokens, ttl = out->ttl_seconds,
+            kv = out->kv_mib;
+  if (!read(kStreamSessionsOption, 1, 64, &sessions) ||
+      !read(kStreamUserTokensOption, 16, 8192, &user) ||
+      !read(kStreamResponseTokensOption, 16, 8192, &reply) ||
+      !read(kStreamTtlOption, 1, 86400, &ttl) ||
+      !read(kStreamKvMibOption, 1, 1048576, &kv))
+    return false;
+  out->sessions = static_cast<int>(sessions);
+  out->user_tokens = static_cast<int>(user);
+  out->response_tokens = static_cast<int>(reply);
+  out->ttl_seconds = static_cast<int>(ttl);
+  out->kv_mib = kv;
+  return true;
+}
+
 }  // namespace gufo::models::qwen3_guard

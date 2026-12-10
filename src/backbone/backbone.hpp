@@ -39,6 +39,9 @@ public:
   [[nodiscard]] virtual int length() const = 0;
   // Largest length this state may reach.
   [[nodiscard]] virtual int capacity() const = 0;
+  // Host or device bytes the state holds now. It never exceeds capacity()
+  // times Backbone::StateBytesPerPosition().
+  [[nodiscard]] virtual std::size_t bytes() const = 0;
 };
 
 class Backbone {
@@ -81,6 +84,9 @@ public:
 
   // Bytes of weights the backend holds.
   [[nodiscard]] virtual std::size_t WeightBytes() const = 0;
+  // Bytes one position of a SequenceState takes (its K and V in every
+  // layer), so callers can budget states before they grow.
+  [[nodiscard]] virtual std::size_t StateBytesPerPosition() const = 0;
   // Human-readable description for logs and diagnostics.
   [[nodiscard]] virtual std::string Describe() const = 0;
 };

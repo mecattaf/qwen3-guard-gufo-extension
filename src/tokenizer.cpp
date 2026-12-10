@@ -81,6 +81,10 @@ std::string Tokenizer::Decode(std::span<const std::int32_t> ids) const {
   return tok_->Decode(v);
 }
 
+std::string Tokenizer::TokenBytes(std::int32_t id) const {
+  return tok_->DecodeTokenCopy(static_cast<gufo::tokenization::TokenId>(id));
+}
+
 std::optional<std::int32_t> Tokenizer::Control(std::string_view token) const {
   const auto id = tok_->FindSpecialToken(token);
   if (!id)

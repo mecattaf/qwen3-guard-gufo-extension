@@ -51,14 +51,29 @@ public:
         v(static_cast<std::size_t>(layers)) {}
   [[nodiscard]] int length() const override { return len; }
   [[nodiscard]] int capacity() const override { return cap; }
+  [[nodiscard]] std::size_t bytes() const override {
+    std::size_t b = 0;
+    for (std::size_t l = 0; l < k.size(); ++l)
+      b += (k[l].capacity() + v[l].capacity()) * sizeof(float);
+    return b;
+  }
+  // Grows the K/V rows to hold `positions`, doubling as a vector would but
+  // never past the state's capacity, so bytes() stays within the budget a
+  // caller computed from capacity() (StateBytesPerPosition).
   void Reserve(int positions) {
-    const std::size_t need =
-        static_cast<std::size_t>(positions) * static_cast<std::size_t>(width);
+    const std::size_t w = static_cast<std::size_t>(width);
+    const std::size_t need = static_cast<std::size_t>(positions) * w;
+    const std::size_t limit = static_cast<std::size_t>(cap) * w;
     for (std::size_t l = 0; l < k.size(); ++l) {
-      if (k[l].size() < need) {
-        k[l].resize(need);
-        v[l].resize(need);
+      if (k[l].size() >= need)
+        continue;
+      if (k[l].capacity() < need) {
+        const std::size_t grown = std::min(limit, std::max(need, 2 * k[l].capacity()));
+        k[l].reserve(grown);
+        v[l].reserve(grown);
       }
+      k[l].resize(need);
+      v[l].resize(need);
     }
   }
 
@@ -140,6 +155,11 @@ public:
 
   [[nodiscard]] std::size_t WeightBytes() const override {
     return weight_bytes_;
+  }
+  [[nodiscard]] std::size_t StateBytesPerPosition() const override {
+    return static_cast<std::size_t>(cfg_.layers) * 2 *
+           static_cast<std::size_t>(cfg_.kv_heads * cfg_.head_dim) *
+           sizeof(float);
   }
   [[nodiscard]] std::string Describe() const override { return describe_; }
 

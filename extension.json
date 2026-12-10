@@ -67,6 +67,66 @@
         "qwen3guard-stream"
       ],
       "help": "CPU backend worker threads (default: hardware threads, at most 16)"
+    },
+    {
+      "name": "--guard-stream-sessions",
+      "type": "integer",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-stream"
+      ],
+      "help": "Open streams at once (default 4, 1-64)"
+    },
+    {
+      "name": "--guard-stream-user-tokens",
+      "type": "integer",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-stream"
+      ],
+      "help": "Tokens of a stream's user turn (default 1024)"
+    },
+    {
+      "name": "--guard-stream-response-tokens",
+      "type": "integer",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-stream"
+      ],
+      "help": "Tokens of a stream's reply, template rows included (default 2048)"
+    },
+    {
+      "name": "--guard-stream-ttl",
+      "type": "integer",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-stream"
+      ],
+      "help": "Seconds an idle stream is kept (default 600)"
+    },
+    {
+      "name": "--guard-stream-kv-mib",
+      "type": "integer",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-stream"
+      ],
+      "help": "K/V budget in MiB for all streams (default: one stream more than --guard-stream-sessions)"
     }
   ],
   "models": [
@@ -168,6 +228,24 @@
         "testing"
       ],
       "role": "test"
+    },
+    "qwen3_guard_retokenizer_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_stream_session_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_stream_parity_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
     }
   },
   "licenses": [
@@ -211,6 +289,18 @@
     {
       "target": "qwen3_guard_gen_parity_test",
       "ctest": "qwen3_guard\\.gen_parity"
+    },
+    {
+      "target": "qwen3_guard_retokenizer_test",
+      "ctest": "qwen3_guard\\.retokenizer"
+    },
+    {
+      "target": "qwen3_guard_stream_session_test",
+      "ctest": "qwen3_guard\\.stream_session"
+    },
+    {
+      "target": "qwen3_guard_stream_parity_test",
+      "ctest": "qwen3_guard\\.stream_parity"
     }
   ],
   "test_labels": [
