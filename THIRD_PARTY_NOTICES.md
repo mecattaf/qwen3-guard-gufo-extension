@@ -25,6 +25,23 @@ e03b0ad1a4778c3ad208364e9a359c723f016073. The provider registration and the
 request/result handling follow `src/provider.cpp` and `src/runner.cpp`; no
 code is copied.
 
+## nemotron_asr gufo extension (pattern only)
+
+The Stream session lifecycle (open, push, finish, cancel) and the test that
+every split of the same input gives the same result follow the nemotron_asr
+gufo extension (`model.hpp`, `runner.cpp` and its resampler test); no code
+is copied.
+
+## Qwen3Guard-Stream modelling code (Apache-2.0, read and run as reference)
+
+Copyright Alibaba Cloud (the Qwen team). `modeling_qwen3_guard.py` and
+`configuration_qwen3.py` of Qwen/Qwen3Guard-Stream-0.6B at
+74e1479150e9029d6778993f00491108323bb6f8 were read to reimplement the two
+head stacks and the token stream in C++ (`src/stream/`); no code is copied.
+`tools/reference/stream_reference.py` loads those two files from a local
+copy of the model, after checking their SHA-256 (UPSTREAM.md), to record the
+reference; they are not part of this repository.
+
 ## Qwen3Guard chat template (Apache-2.0)
 
 Copyright Alibaba Cloud (the Qwen team). The policy text in

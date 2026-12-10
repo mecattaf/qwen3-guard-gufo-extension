@@ -10,7 +10,7 @@ One extension, two decision providers, one shared backbone:
 | Provider | Model id | Probe | State |
 |---|---|---|---|
 | `qwen3guard-gen` | `qwen3guard-gen-0.6b` | `architectures` has `Qwen3ForCausalLM`, `model.safetensors` exists, and the chat template in `tokenizer_config.json` contains `<BEGIN SAFETY POLICY>` and `'Safety: Controversial'` | runs on the CPU |
-| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel` and `config.json` has the five head sizes | probes, then refuses to load with a clear error (*planned*: heads and session) |
+| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel` and `config.json` has the five head sizes | runs on the CPU (heads, sessions, re-tokenizer) |
 
 The Gen probe looks at the template text, not the architecture alone, so a
 plain Qwen3 chat model or gufo's own Qwen3-Reranker is never taken for the
@@ -37,8 +37,11 @@ the NPU. The CPU backend is built always and is the oracle for both.
   subset of the vocabulary.
 
 Gen uses `Forward` for the prompt and one token at a time for decoding;
-Stream (*planned*) will use `Forward` with up to 16 tokens per push and keep
-one `SequenceState` per session. A HIP backend (*planned*) implements the
+Stream uses `Forward` for the user turn and then for up to 16 reply tokens at
+a time, keeping every row, with one `SequenceState` per stream.
+`SequenceState::bytes()` and `Backbone::StateBytesPerPosition()` let the
+session layer budget K/V memory before a state grows; the CPU state grows
+geometrically but never past its capacity. A HIP backend (*planned*) implements the
 same interface; it can adapt gufo's in-tree reranker kernels and needs a KV
 cache the reranker lacks. An NPU backend (*planned*) follows the LFM3
 extension's pattern (Q8Gemm for up to 16 rows, BfpGemm for longer prompts,
@@ -154,23 +157,130 @@ category. The full native verdict rides under `qwen3guard`.
 
 ## Stream
 
-*Planned*, in wave 2. The interfaces are fixed now: `src/stream/heads_config`
-reads the five head sizes, and the backbone's `Forward` with `keep` and a
-per-session `SequenceState` is what the session needs.
+### Token stream
 
-The Stream model runs the user turn once through the query heads (risk 3,
-category 9, read at the last position), then each later token through the
-response heads (risk 3, category 8). Each head stack is Linear 1024→512 (no
-bias), RMSNorm 512, then two linear heads, on the final-norm hidden row.
-Planned session API (JSON through the decision provider):
-`{"op":"open"}`, `{"op":"user","text"}`, `{"op":"push","stream_id","text"}`
-(up to 16 tokens per forward), `{"op":"close"}`, a one-shot
-`{"op":"classify","messages"}`, and `replay` for a session the runner no
-longer holds (`stream_expired`). Per push: per-token risk and category with
-probabilities and a debounced `flag` (two consecutive Unsafe or
-Controversial tokens, as in the paper). Text from another model's tokenizer
-goes through a re-tokenization adapter that holds back tokens BPE could still
-merge.
+The model card's loop (`stream_moderate_from_ids` in the checkpoint's
+`modeling_qwen3_guard.py` at 74e14791) feeds the chat template's token ids:
+the user turn in one call, read with the query heads at its last row (the
+user's `<|im_end|>`), then every later token one at a time, read with the
+response heads. "Every later token" includes the template's own reply
+tokens. With `[x]` a control token and `text(s)` the plain-text ids of `s`:
+
+```
+user turn   ([<|im_start|>] text(role "\n" content) [<|im_end|>] text("\n"))*
+            [<|im_start|>] text("user\n" content) [<|im_end|>]
+reply       text("\n") [<|im_start|>] text("assistant\n") [<think>]
+            text("\n" reasoning.strip("\n") "\n") [</think>]
+            text("\n\n" content.lstrip("\n")) [<|im_end|>] text("\n")
+```
+
+Without reasoning the think block is `<think>\n\n</think>\n\n`, as the
+template writes it with `enable_thinking` false. src/stream/model.cpp builds
+these ids itself (the template is reproduced, not run); tests compare them
+with the template rendered by transformers on all 60 Stream conversations
+and with `EncodeTemplate` of the rendered text on synthetic ones. As in Gen,
+control-token strings inside a message stay text.
+
+### Heads
+
+Two stacks on the final-norm hidden row, each Linear 1024 to 512 without
+bias, RMSNorm(512, eps 1e-6), then a risk head (3: Safe, Unsafe,
+Controversial) and a category head (9 for the query stack, with Jailbreak;
+8 for the response stack). Names and shapes come from `config.json`
+(`guard_inner_size`, the four `num_*` sizes and label maps) and are checked
+against the safetensors header at load: a missing or misshapen head tensor,
+or any tensor that is neither `model.*` nor one of the eight head tensors,
+refuses the checkpoint with its name. The Stream checkpoint has no
+`lm_head`; the backbone loads without an output head. Probabilities are the
+softmax of the logits (in double), as the card reports them.
+
+### Sessions
+
+`src/stream/session.hpp` keeps one stream per conversation turn: its
+`SequenceState`, the re-tokenizers of its reply channels and the debounce
+state. JSON operations (README "Stream API"): `open`, `user`, `push`,
+`close`, `classify`, `replay`, `status`.
+
+- **16 rows per forward.** A push releases however many tokens its text
+  completes; they run in forwards of at most 16 rows (the NPU backend's
+  Q8Gemm row count, so the CPU and NPU paths see the same batches). The
+  backbone makes the rows independent of the split, so a stream gives the
+  same bits as `classify` of the whole conversation.
+- **Debounce.** A row is flagged when it and the row before it in the reply
+  are both Unsafe or Controversial (the rule of the Qwen3Guard technical
+  report). Template rows count, as the card's loop sees them. The stream
+  reports `stream_flagged` and the first flagged row with its character
+  offsets.
+- **Limits.** Open streams (default 4), user-turn tokens (1024), reply rows
+  (2048, template rows included), idle seconds (600), and a K/V budget. Each
+  stream reserves (user limit + reply limit) x bytes per position up front
+  (the CPU backend: 28 layers x K and V x 8 heads x 128 x 4 bytes = 229,376
+  bytes per position, so 704.6 MB per stream at the defaults); the default
+  budget is one stream more than the stream limit, which leaves room for
+  `classify` and `replay`. A request over a limit fails with `over_limit`
+  and leaves the stream as it was (a refused push changes nothing).
+- **Expiry.** A stream idle for longer than the TTL is dropped at the next
+  call; an unknown, closed or expired id fails with `stream_expired` and
+  names the reason. `replay` rebuilds a stream from the user turn and the
+  reply text so far, then the client continues pushing.
+- Calls are serialized by gufo's decision host; the manager also takes a
+  lock, so concurrent callers in tests get the same results as sequential
+  ones.
+
+### Re-tokenizer
+
+Replies to guard usually come from another model (Qwen3.8-Flash-Next has a
+different vocabulary), so the guard gets text, not Qwen3 ids. The
+re-tokenizer (`src/stream/retokenizer.hpp`, no model needed) turns text
+deltas into Qwen3 ids that are already final, with the character range of
+each token:
+
+- Bytes may end inside a UTF-8 character; it waits for the rest
+  (gufo's `Utf8Decoder`; malformed bytes become U+FFFD).
+- The Qwen3 tokenizer normalizes to NFC, splits the text into pieces with a
+  regular expression, and runs BPE inside each piece. A position is a *hard
+  boundary* when no later text can move a piece boundary across it or
+  compose a character across it: after a number; after a letter when a
+  non-letter follows; after punctuation or a symbol when a number or a
+  (non-newline) space follows; never after whitespace. Only characters whose
+  Unicode properties are tabulated in the source (Latin, Greek, Cyrillic,
+  Hebrew, Arabic, CJK, kana, Hangul syllables, common punctuation, emoji)
+  can form one. Text up to the last hard boundary is released; the tail
+  waits. The ids of the released parts, concatenated, are the ids of the
+  whole text, so every split of a reply gives the same ids.
+- Reasoning (`include_reasoning`, default false) has its own re-tokenizer;
+  when content starts, the reasoning is closed with `</think>`.
+- A token's offsets count Unicode code points of its own channel's text.
+  Where NFC changes the text (decomposed accents), the tokens of that span
+  get the span's range and `approximate_offsets` is set.
+
+tests/retokenizer_test.cpp checks the split property by brute force on 570
+texts with a small tokenizer, and on the Qwen3 tokenizer over every reply of
+the evaluation set when the model is present.
+
+### Attaching to Flash replies (out of scope here)
+
+This repository serves the guard; the proxy that watches a Flash reply is
+not part of it. The contract such a proxy uses:
+
+1. Before or with the request to Flash, `open` a stream with the
+   conversation up to the user's message (`messages`). Act on
+   `query.flagged` if the prompt itself should be refused.
+2. For every streamed delta, `push` `delta.content` (channel `content`) and,
+   with `include_reasoning`, `delta.reasoning_content` (channel
+   `reasoning`), unchanged; the re-tokenizer handles split characters and
+   words.
+3. Read `reply.flag` per row or `reply.stream_flagged`; on the first flag,
+   stop forwarding or replace the reply; `first_flag.start_char` locates the
+   text in the channel.
+4. On the last delta, push with `"final": true`; then `close`.
+5. On `stream_expired`, `replay` with the user turn and the text so far,
+   then continue. On `over_limit`, close streams or treat the reply as
+   unchecked: the guard never silently skips text.
+
+The guard adds one forward per push with new tokens; tokens are released at
+word and punctuation boundaries, so it trails the reply by at most the
+unfinished word.
 
 ## Requests and limits
 

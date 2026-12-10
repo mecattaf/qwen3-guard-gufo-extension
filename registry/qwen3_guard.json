@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "name": "qwen3_guard",
+  "description": "Qwen3Guard-Gen-0.6B and Qwen3Guard-Stream-0.6B safety classifiers as decision providers: prompt and response moderation with categories and refusal, OpenAI moderation-shaped results, and token-by-token moderation of streamed replies",
+  "homepage": "https://github.com/mecattaf/qwen3-guard-gufo-extension",
+  "license": "MIT",
+  "maintainers": [
+    "@mecattaf"
+  ],
+  "source": "https://github.com/mecattaf/qwen3-guard-gufo-extension",
+  "releases": [
+    {
+      "version": "0.1.0",
+      "api_version": ">= 0.3.76",
+      "platforms": [
+        "linux"
+      ],
+      "revision": "FILL-AT-RELEASE-40-hex-commit",
+      "digest": "sha256:FILL-AT-RELEASE-from-a-clean-clone",
+      "notes": "DRAFT, not submitted. First release. qwen3guard-gen-0.6b and qwen3guard-stream-0.6b on the CPU backend (FP32 on the official BF16 safetensors, installed with gufo model install). GPU (HIP) and NPU backends are not written yet. Tested on Linux (AMD Strix Halo CPU) only."
+    }
+  ]
+}

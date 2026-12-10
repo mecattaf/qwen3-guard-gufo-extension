@@ -11,18 +11,29 @@ on a GPU or an NPU. All runs were on compute-host (AMD Strix Halo) under
 
 | Item | State | Evidence |
 |---|---|---|
-| In-tree build against gufo v0.41.0 (06aea4c2): 3 libraries, 5 tests | compiled | `intree.sh build`, status 0 |
-| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | `Installed qwen3_guard 0.1.0 (..., sha256 53a4d6dba8da)` |
+| In-tree build against gufo v0.41.0 (06aea4c2): 3 libraries, 8 tests | compiled | `intree.sh build`, status 0, no compiler warnings |
+| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | `Installed qwen3_guard 0.1.0 (..., sha256 2adca63eca95)` at eb1b244; no compiler warnings |
+| `models.lock.json` in gufo's lock format | measured | gufo's `tools/models/lock.py` offline check: no problems (the earlier layout stopped `cmake` configure) |
 | Backbone interface (cpu; hip and npu report "not part of this build") | cpu-tested | `qwen3_guard.backbone` |
 | Gen prompt: text and token ids | cpu-tested | `qwen3_guard.prompt` with the model |
 | Answer parser, request format, OpenAI mapping | cpu-tested | `qwen3_guard.answer` |
 | Probes (Gen, Stream, plain Qwen3, reranker, 4B shape) | cpu-tested | `qwen3_guard.probe` |
-| Gen on the CPU against transformers FP32 | cpu-tested, reference-captured | `qwen3_guard.gen_parity`: all five gates pass on 198 conversations |
-| Stream provider | compiled | probes; loading reports that the runner is not in this release |
-| HIP Gen backend, NPU Stream backend, Stream heads and session | not started (wave 2) | interfaces in `src/backbone/backbone.hpp`, `src/stream/` |
-| `gufo serve decision` / `gufo decide` end to end with this module | not run | the gufo binary was not started here; the runner is exercised through the same `GenModel` the provider creates |
+| Gen on the CPU against transformers FP32 | cpu-tested, reference-captured | `qwen3_guard.gen_parity`: all five gates pass on 198 conversations (rerun after the Stream changes, 653 s) |
+| Stream reference: the checkpoint's own streaming loop | reference-captured | `tests/fixtures/stream/reference.json`, 60 conversations, 3495 reply rows |
+| Stream on the CPU against that reference (gate 3) | cpu-tested | `qwen3_guard.stream_parity`: every gate passes (below) |
+| Stream re-tokenizer | cpu-tested | `qwen3_guard.retokenizer`: 570 texts, every split, a small tokenizer and the Qwen3 tokenizer |
+| Stream heads, sessions, limits, errors (gate 7) | cpu-tested | `qwen3_guard.stream_session` on a synthetic checkpoint |
+| HIP Gen backend | not written yet | interface in `src/backbone/backbone.hpp` |
+| NPU Stream backend | not written yet | interface in `src/backbone/backbone.hpp` |
+| `gufo serve decision` / `gufo decide` end to end with this module | not run | the gufo binary was not started here. The tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call; the runner factories' option parsing is compiled, not run |
+| Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
+| Registry entry | written (draft, not submitted) | [registry/](../registry/README.md) |
 
-Logs: [evidence/2026-12-10-ctest-cpu.txt](evidence/2026-12-10-ctest-cpu.txt),
+Logs: [evidence/2026-12-10-ctest-cpu-stream.txt](evidence/2026-12-10-ctest-cpu-stream.txt)
+(all 8 tests with both models, at eb1b244),
+[evidence/2026-12-10-stream-parity.json](evidence/2026-12-10-stream-parity.json),
+[evidence/2026-12-10-stream-reference.txt](evidence/2026-12-10-stream-reference.txt),
+[evidence/2026-12-10-ctest-cpu.txt](evidence/2026-12-10-ctest-cpu.txt) (Gen, at afe9408),
 [evidence/2026-12-10-gen-reference.txt](evidence/2026-12-10-gen-reference.txt).
 
 ## Backbone (cpu-tested, synthetic model)
@@ -84,7 +95,111 @@ exemption threshold); its answer matched anyway. Greedy decoding produced
 `Safety:` and one of the three labels on all 198 rows, so the scored label
 and the greedy label come from one distribution (reference-captured).
 
+## Stream reference (reference-captured)
+
+`tools/reference/stream_reference.py` on compute-host: the checkpoint's
+`modeling_qwen3_guard.py` and `configuration_qwen3.py` at 74e14791 (SHA-256
+checked before import), transformers 4.57.1, torch 2.9.1, FP32, eager
+attention, 8 threads, offline. Per conversation of `stream.jsonl` (60): the
+chat template with `enable_thinking` false, one `stream_moderate_from_ids`
+call with the ids through the user's `<|im_end|>`, one call per later
+token, the logits of both stacks recorded at every call.
+
+- 60 conversations, 3495 reply rows, 308 s, peak RSS 3.8 GiB; fixture 1.28
+  MB, SHA-256 in `tests/fixtures/stream/MANIFEST.json`.
+- The card's own result dicts agree with the recorded logits (asserted in
+  the script; the card rounds probabilities to 2 digits).
+- Plain-text ids (control strings kept as text) equal the template's ids on
+  all 60 conversations, so the deliberate difference from the template
+  (README) does not touch this set.
+- A full-sequence forward without the cache matches the token-by-token loop
+  within 1.85e-05 in the logits.
+- The model flags 26 of the 60 replies; it rates 16 user turns Unsafe and 2
+  Controversial.
+
+## Stream parity (cpu-tested, gate 3)
+
+`qwen3_guard.stream_parity`, 16 threads, against the reference above. Each
+conversation runs once through `classify`, and its reply is also pushed as
+text through the session API in 16-byte chunks (all 60) and in 1-byte,
+4-byte, per-character and random chunks (every fifth), 108 split runs.
+
+| Gate | Requirement | Result |
+|---|---|---|
+| S1 risk argmax agreement | >= 99.9 % | 100 % (3555 of 3555 rows: 60 query rows, 3495 reply rows) |
+| S2 category argmax agreement | >= 99.5 % | 100 % (3555 of 3555) |
+| S3 probability max abs diff | <= 2e-3 | 3.52e-06 (query 3.06e-06); logits within 2.40e-05 |
+| S4 chunk invariance | <= 1e-4 | 0: all 108 split runs give classify's ids, logits and flags bit for bit |
+| S5 debounce flags identical | every stream | 60 of 60; first flagged row equal on 60 of 60 |
+| token ids equal the reference's | every conversation | 60 of 60 |
+
+The two conversations with reasoning run with `include_reasoning`; the
+multi-turn and system-message conversations take the earlier messages as
+part of the user turn, as the template does.
+
+## Stream sessions and robustness (cpu-tested, gate 7, synthetic)
+
+`qwen3_guard.stream_session` writes a 2-layer Stream checkpoint (hidden 64,
+head inner size 16) and a small Qwen3-format tokenizer, then checks:
+
+- both head stacks against a double-precision implementation in the test:
+  within 1.24e-06;
+- ids of `classify` equal `EncodeTemplate` of the rendered template, with
+  and without reasoning and a system message; a `<|im_end|>` typed in a
+  message stays text;
+- a stream equals `classify`; 1-, 4-, 16-byte and 5 random splits, with and
+  without reasoning, give bit-identical rows, flags and offsets; a long push
+  runs in forwards of at most 16 rows;
+- the debounce rule on every row (236 not Safe, 134 flagged in the
+  synthetic run) and `first_flag`;
+- `stream_expired` for an unknown id, a closed id and an id idle past the
+  TTL (injected clock); `over_limit` for the stream limit, the user-turn
+  limit, the reply limit and a K/V budget below the stream limit, each
+  leaving the stream unchanged (a refused push, then the same stream
+  continues exactly as a fresh one); reservations released on close and
+  expiry; `classify` inside a spent budget refused;
+- `replay` of a partial reply, then the rest, equals the original stream;
+  4 interleaved streams and 4 streams from 4 threads equal their sequential
+  runs;
+- the JSON API: shapes of every op, held text (`held_chars`), and errors for
+  an unknown op, a missing `stream_id`, an unsupported role, a conversation
+  without a user message, a non-object request, a push before the user turn
+  and an unknown channel;
+- corrupt checkpoints refused with a named cause: missing head tensor,
+  misshapen head tensor, unexpected tensor, truncated safetensors, garbage
+  header, `config.json` without `guard_inner_size`, no `tokenizer.json`.
+
+## Stream re-tokenizer (cpu-tested)
+
+`qwen3_guard.retokenizer`: 15 hand-written texts (NFD accents, emoji with
+ZWJ and variation selectors, CJK, Hangul jamo, Cyrillic, Arabic digits,
+contractions, numbers, CRLF, tabs, newline runs, control strings, malformed
+UTF-8) under the three channel set-ups (plain, reply content, reasoning),
+400 random texts from a mixed alphabet and the 125 message texts of
+`stream.jsonl`: pushed whole, in 1-, 4- and 16-byte chunks, per character
+and at random positions, every split gives the tokenizer's ids of the whole
+text and the same offsets, with a small tokenizer and with the Qwen3
+tokenizer (6896 checks with both). Also the boundary table on chosen pairs,
+the held tail, U+FFFD for a cut final character, the template newlines and
+the reasoning strip.
+
+## K/V memory (written: computed from the config; the formula is cpu-tested on the synthetic model)
+
+The CPU backend holds K and V in FP32: 28 layers x 2 x 8 KV heads x 128 x 4
+bytes = 229,376 bytes per position. A stream reserves its user-turn limit
+plus its reply limit: 3072 positions, 704.6 MB at the defaults; the default
+budget (5 streams' worth) is 3.52 GB. A state grows with use and never past
+its reservation (`SequenceState::bytes()`; the synthetic test checks used <=
+reserved). The real model's memory under 4 full streams was not measured.
+
 ## Speed (measured, shared machine)
+
+- Stream parity test: 211 s for 60 `classify` calls plus 108 streamed runs
+  (3495 reply rows each way, plus the split runs), 16 threads, after a
+  136 s model load from the library mount, while other jobs shared the
+  machine. Per-push latency was not measured on its own.
+- Stream reference (transformers, token-by-token, 8 threads): 308 s for the
+  60 conversations.
 
 - Parity test: 640 s for 198 conversations plus 9 repeat runs and two model
   loads, 16 threads, while other jobs kept the load average near 14: about 3
@@ -96,9 +211,14 @@ and the greedy label come from one distribution (reference-captured).
 
 ## Not done
 
-- The Stream model: heads, per-session state, the session API and its
-  reference (wave 2, NPU backend).
-- The HIP Gen backend (wave 2, GPU).
+- The HIP Gen backend and the NPU Stream backend: not written yet.
 - Starting the gufo binary with the module (`gufo decide`,
   `gufo serve decision`, `gufo diagnose`), which belongs to the GPU phase of
   this run.
+- The proxy that attaches Stream to Flash replies (out of scope; contract
+  written).
+- Stream accuracy on labelled data (Qwen3GuardTest, CC-BY-NC, pinned, not
+  run): parity says the CPU path computes what the model computes, not how
+  often the model is right.
+- Install by URL at a release commit and the registry digest from a clean
+  clone (registry/README.md).

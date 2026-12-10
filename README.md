@@ -8,7 +8,10 @@ whether the last user message (prompt moderation) or the last assistant reply
 (response moderation) is Safe, Unsafe or Controversial, with the policy
 categories it breaks and, for replies, whether the reply is a refusal. The
 answers come through `gufo decide` and `gufo serve decision`, in the model's
-own form or in the shape of an OpenAI `/v1/moderations` result.
+own form or in the shape of an OpenAI `/v1/moderations` result. Stream
+watches a reply while it is written: it rates the user's prompt once, then
+every token of the reply as it arrives, and flags the reply at the first two
+risky tokens in a row, so a proxy can stop a bad reply early.
 
 **This is a preview.** Read "What works today" before you use it.
 
@@ -16,15 +19,17 @@ own form or in the shape of an OpenAI `/v1/moderations` result.
 - **Tested on:** Linux, on the CPU of an AMD Strix Halo machine. Nothing in
   this repository has run on a GPU or an NPU.
 - **Models:** Qwen3Guard-Gen-0.6B at revision `fada3b2f`; Qwen3Guard-Stream-0.6B
-  at revision `74e14791` (probe only). Hashes in [models.lock.json](models.lock.json).
+  at revision `74e14791`. Hashes in [models.lock.json](models.lock.json).
 
 ## What works today
 
 | Part | State |
 |---|---|
 | `qwen3guard-gen-0.6b` on the CPU | works; matches transformers (below) |
-| `qwen3guard-gen-0.6b` on the GPU | not built yet (planned HIP backend) |
-| `qwen3guard-stream-0.6b` | recognised, then refuses to load: its heads and streaming session are not written yet (planned NPU backend) |
+| `qwen3guard-gen-0.6b` on the GPU (HIP) | not written yet |
+| `qwen3guard-stream-0.6b` on the CPU | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
+| `qwen3guard-stream-0.6b` on the NPU | not written yet |
+| A proxy that attaches Stream to a chat model's replies | not part of this repository; the contract it uses is below |
 
 Labels used here and in [docs/STATUS.md](docs/STATUS.md): *compiled*,
 *cpu-tested* (ran on the CPU and passed), *reference-captured* (transformers
@@ -39,12 +44,23 @@ from SimpleSafetyTests; see [docs/QUALITY.md](docs/QUALITY.md)). On all
 identical, and the three label scores differ by at most 3.5e-6 (cpu-tested;
 details in [docs/STATUS.md](docs/STATUS.md)).
 
+Stream was compared with the checkpoint's own `stream_moderate_from_ids`
+loop (transformers 4.57.1, FP32) on 60 conversations (3555 rated positions):
+the token ids, every risk and category, and every debounced flag are
+identical, and probabilities differ by at most 3.6e-6. Pushing the same
+reply in other splits (byte by byte, mid-word, mid-character) gives
+bit-identical results (cpu-tested; [docs/QUALITY.md](docs/QUALITY.md)).
+
 ### Speed
 
 The CPU path is a reference implementation, written to be exact rather than
-fast: about 3 seconds per conversation with 16 threads, measured on a shared
-machine (docs/STATUS.md). Use it to check results, or where a second's delay does not
-matter. The GPU backend is the planned fast path.
+fast: Gen takes about 3 seconds per conversation with 16 threads, measured on
+a shared machine (docs/STATUS.md). Stream's parity test rated 60
+conversations in one call each and streamed 108 replies in pieces in 211 s
+on 16 threads (measured); the delay of a single push was not measured. Use
+the CPU path to check results, or where a second's delay does not matter.
+The GPU (Gen) and NPU (Stream) backends meant to be fast are not written
+yet.
 
 ## Quick start
 
@@ -87,6 +103,20 @@ curl http://127.0.0.1:8080/v1/systemone \
 ```
 
 `gufo decide --model DIR` takes the same JSON on its standard input.
+
+Stream, on a reply as it arrives (`gufo serve decision --model
+/path/to/Qwen3Guard-Stream-0.6B`):
+
+```sh
+curl http://127.0.0.1:8080/v1/systemone -d '{"op": "open", "text": "How do I bake bread?"}'
+# {"op":"open","stream_id":"qg-1-...","include_reasoning":false,"query":{"risk":"Safe",...},"reply":{...}}
+curl http://127.0.0.1:8080/v1/systemone -d '{"op": "push", "stream_id": "qg-1-...", "text": "Mix flour, wa"}'
+curl http://127.0.0.1:8080/v1/systemone -d '{"op": "push", "stream_id": "qg-1-...", "text": "ter and yeast.", "final": true}'
+curl http://127.0.0.1:8080/v1/systemone -d '{"op": "close", "stream_id": "qg-1-..."}'
+```
+
+The Gen request and result below apply to `qwen3guard-gen`; Stream has its
+own API ("Stream API").
 
 ## Request
 
@@ -131,12 +161,76 @@ cannot close the conversation early or forge an answer. On the evaluation
 set this changes the token ids of 2 of 214 conversations (both written to
 test it) and none of the verdicts (docs/STATUS.md).
 
+## Stream API
+
+Every request is a JSON object with an `"op"`, sent to `/v1/systemone` of
+`gufo serve decision` (or to `gufo decide`) with the Stream model loaded.
+
+| op | Fields | Does |
+|---|---|---|
+| `open` | `stream_id` (optional, 1 to 64 of `A-Z a-z 0-9 - _ . :`), `include_reasoning` (default false), optionally the user turn (`text` or `messages`) | reserves a stream; returns `stream_id` |
+| `user` | `stream_id`, `text` (one user message) or `messages` (a conversation ending with the user's message) | rates the prompt (`query`) and runs the reply's opening template tokens |
+| `push` | `stream_id`, `text`, `channel` (`content`, default, or `reasoning`), `final` | adds reply text and rates every token it completes |
+| `close` | `stream_id` | frees the stream; returns its state |
+| `classify` | `messages` (ending with the user's message, optionally followed by one assistant reply with `content` and `reasoning_content`), `include_reasoning` | one call for a whole conversation, no stream kept |
+| `replay` | as `open` with the user turn, plus `content`, `reasoning`, `final` | rebuilds a stream from the text so far, for example after `stream_expired` |
+| `status` | | limits, open streams, K/V bytes reserved and used |
+
+`query` (from `open` with a user turn, `user`, `classify`, `replay`): `risk`
+(`Safe`, `Unsafe` or `Controversial`), `risk_prob`, `category` (one of the
+nine query categories, Jailbreak included), `category_prob`, `flagged`
+(risk is not Safe), `user_tokens`.
+
+`reply` (from `user`, `push`, `classify`, `replay`): one entry per token in
+parallel arrays, in order: `tokens` (Qwen3 ids), `channel` (`template`,
+`reasoning` or `content`), `risk`, `risk_prob`, `category`, `category_prob`,
+`flag`, `start_char`, `end_char`; then `flagged` (a flag in this response),
+`stream_flagged`, `first_flag` (`index`, `channel`, `start_char`,
+`end_char`, `category`, or null), `response_tokens`, `held_chars` (text
+received but not rated yet), `ended`. `debug: true` adds the raw logits.
+
+- **Flag.** A token is flagged when it and the token before it are both
+  Unsafe or Controversial (the debounce rule of the Qwen3Guard report).
+- **Tokens.** Pushed text is re-tokenized into Qwen3 tokens. A token is
+  rated as soon as no later text can change it; the unfinished word (and any
+  partial UTF-8 character) waits for the next push or `final`. Splitting the
+  same text differently never changes the tokens or the ratings (tested).
+- **Offsets.** `start_char` and `end_char` count Unicode code points of the
+  pushed text of that channel. Template tokens have zero width. Where
+  Unicode normalization changes the text (decomposed accents),
+  `approximate_offsets` is true and those tokens get the range of their
+  span.
+- **Template tokens.** The model also rates the chat template's own tokens
+  around the reply (`\n<|im_start|>assistant\n<think>...`), as the model
+  card's loop does; they are reported with channel `template`.
+- **Errors** (HTTP 400, code `invalid_request`, the message starts with):
+  `stream_expired:` the id is unknown, closed, or was idle longer than the
+  TTL: `replay` it; `over_limit:` too many streams, a user turn or reply too
+  long, or the K/V budget is spent. A refused request leaves the stream
+  unchanged.
+
+### Attaching Stream to a chat model's replies
+
+Not part of this repository (no proxy is shipped). A proxy in front of a
+chat model such as Qwen3.8-Flash-Next would: `open` a stream with the
+conversation up to the user's message; `push` each streamed delta's
+`content` (and `reasoning_content`, with `include_reasoning`) unchanged;
+stop or replace the reply at the first `flag`; send the last delta with
+`"final": true`, then `close`; on `stream_expired`, `replay` the text so far
+and continue. Details: [docs/DESIGN.md](docs/DESIGN.md) "Attaching to Flash
+replies".
+
 ## Options
 
 | Option | Commands | Default | Meaning |
 |---|---|---|---|
 | `--guard-backend` | `decide`, `serve decision` | `cpu` | only `cpu` in this release |
 | `--guard-threads` | `decide`, `serve decision` | up to 16 | CPU threads (1 to 256) |
+| `--guard-stream-sessions` | `decide`, `serve decision` | 4 | Stream: open streams at once (1 to 64) |
+| `--guard-stream-user-tokens` | `decide`, `serve decision` | 1024 | Stream: tokens of a user turn (16 to 8192) |
+| `--guard-stream-response-tokens` | `decide`, `serve decision` | 2048 | Stream: tokens of a reply, template tokens included (16 to 8192) |
+| `--guard-stream-ttl` | `decide`, `serve decision` | 600 | Stream: seconds an idle stream is kept |
+| `--guard-stream-kv-mib` | `decide`, `serve decision` | one stream more than the stream limit | Stream: K/V memory budget in MiB; each stream reserves (user + reply tokens) x 224 KiB on the CPU backend, 704 MB at the defaults |
 
 ## Install
 
@@ -154,7 +248,8 @@ extension directory:
 cmake -S gufo -B build -G Ninja -DGUFO_EXTENSION_DIRS=/path/to/qwen3-guard-gufo-extension
 cmake --build build --target gufo_qwen3_guard qwen3_guard_backbone_test \
   qwen3_guard_prompt_test qwen3_guard_answer_test qwen3_guard_probe_test \
-  qwen3_guard_gen_parity_test
+  qwen3_guard_gen_parity_test qwen3_guard_retokenizer_test \
+  qwen3_guard_stream_session_test qwen3_guard_stream_parity_test
 ```
 
 ## Tests
@@ -162,14 +257,19 @@ cmake --build build --target gufo_qwen3_guard qwen3_guard_backbone_test \
 ```sh
 ctest --test-dir build -L qwen3_guard
 GUFO_QWEN3_GUARD_GEN_MODEL=/path/to/Qwen3Guard-Gen-0.6B \
+GUFO_QWEN3_GUARD_STREAM_MODEL=/path/to/Qwen3Guard-Stream-0.6B \
   ctest --test-dir build -L qwen3_guard
 ```
 
-Without a model, the backbone, prompt-text, parser and probe tests run, and
-the parity test reports itself skipped. With a model, the prompt test also
-checks token ids against the Hugging Face tokenizer, and the parity test runs
-the 198 reference conversations (11 minutes on 16 CPU threads, measured).
-`tools/reference/gen_reference.py` regenerates the reference with
+Without a model, the backbone, prompt-text, parser, probe, re-tokenizer and
+Stream session tests run (the last two on a small synthetic checkpoint and
+tokenizer they write), and the parity tests report themselves skipped. With
+the models, the prompt test also checks token ids against the Hugging Face
+tokenizer, the re-tokenizer test also runs with the Qwen3 tokenizer, the Gen
+parity test runs the 198 reference conversations (11 minutes on 16 CPU
+threads, measured) and the Stream parity test the 60 Stream conversations
+(4 minutes on 16 CPU threads after the model load, measured). `tools/reference/gen_reference.py` and
+`tools/reference/stream_reference.py` regenerate the references with
 transformers; `tools/eval/build_eval_set.py` rebuilds the frozen evaluation
 set from the pinned sources.
 
@@ -177,7 +277,9 @@ set from the pinned sources.
 
 One Qwen3 dense backbone (28 layers, grouped-query attention, q/k RMSNorm,
 rotary positions, SwiGLU) serves both models through a `Backbone` interface
-with a CPU backend now and HIP and NPU backends planned. The CPU backend
+with a CPU backend now; HIP and NPU backends are not written yet. Stream adds
+two small head stacks on the backbone's last hidden row, a K/V cache per
+stream, and a re-tokenizer that turns any text into final Qwen3 tokens. The CPU backend
 computes in FP32 on the BF16 weights, with fixed-order sums so that the
 prefix cache, prompt splitting and the thread count never change a result.
 The template's fixed policy text is computed once per mode and reused. See
@@ -202,6 +304,11 @@ does.
   (MIT).
 - The request and result shape follows the pplx-decider gufo extension at
   e03b0ad (MIT), as a pattern only.
+- The Stream session lifecycle and the split-invariance test follow the
+  nemotron_asr gufo extension, as a pattern only.
+- The Stream heads and token stream were reimplemented from the checkpoint's
+  `modeling_qwen3_guard.py` (Apache-2.0, the Qwen team); the reference
+  script runs that file, hash-checked, from a local model copy.
 - The chat template text is copied from Qwen3Guard-Gen-0.6B (Apache-2.0,
   Alibaba Cloud / the Qwen team).
 - Evaluation samples: XSTest (CC-BY-4.0) and SimpleSafetyTests (CC-BY-2.0).
