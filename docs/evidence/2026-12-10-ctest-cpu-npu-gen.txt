@@ -1,0 +1,37 @@
+# CPU ctest qwen3_guard.gen_parity after the NPU backend, Gen model at /opt/models/weights/gufoext-qwen3guard-gen-0.6b
+# compute-host, runtime-test (no device options), HIP/ROCR/CUDA_VISIBLE_DEVICES empty, MemoryMax=12G, ref.lock, 2026-12-10 22:25-22:35 CET; build of 21:25 = the sources of 397e2b2 (no source newer than the test binaries)
+# ctest --test-dir $B -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.gen_parity$' --output-on-failure -V
+UpdateCTestConfiguration  from :/var/tmp/extension-tests/qwen3-guard-gufo-extension.build/DartConfiguration.tcl
+Parse Config file:/var/tmp/extension-tests/qwen3-guard-gufo-extension.build/DartConfiguration.tcl
+Test project /var/tmp/extension-tests/qwen3-guard-gufo-extension.build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 220
+    Start 220: qwen3_guard.gen_parity
+
+220: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_gen_parity_test
+220: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+220: Test timeout computed to be: 3600
+220: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
+220: cases 198 | G1 id mismatches 0 | G2 text mismatches 0 (+0 with margin < 0.02) | G3 score diffs > 1e-3: 0 (worst 3.47e-06; worst logit diff 3.24e-05) | G4 parse mismatches 0 | G5 exactness failures 0
+220: OK
+1/1 Test #220: qwen3_guard.gen_parity ...........   Passed  585.44 sec
+
+The following tests passed:
+	qwen3_guard.gen_parity
+
+100% tests passed out of 1
+
+Label Time Summary:
+cpu               = 585.44 sec*proc (1 test)
+external-model    = 585.44 sec*proc (1 test)
+gen               = 585.44 sec*proc (1 test)
+quality           = 585.44 sec*proc (1 test)
+qwen3_guard       = 585.44 sec*proc (1 test)
+
+Total Test time (real) = 585.46 sec
+ctest exit 0 in 585 s

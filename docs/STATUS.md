@@ -21,7 +21,7 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 | Gen prompt: text and token ids | cpu-tested | `qwen3_guard.prompt` with the model |
 | Answer parser, request format, OpenAI mapping | cpu-tested | `qwen3_guard.answer` |
 | Probes (Gen, Stream, plain Qwen3, reranker, 4B shape) | cpu-tested | `qwen3_guard.probe` |
-| Gen on the CPU against transformers FP32 | cpu-tested, reference-captured | `qwen3_guard.gen_parity`: all five gates pass on 198 conversations (rerun after the HIP backend changes to `GenModel`, 634 s: same numbers) |
+| Gen on the CPU against transformers FP32 | cpu-tested, reference-captured | `qwen3_guard.gen_parity`: all five gates pass on 198 conversations (rerun after the HIP backend changes to `GenModel`, 634 s, and after the NPU backend, 585 s: same numbers) |
 | Stream reference: the checkpoint's own streaming loop | reference-captured | `tests/fixtures/stream/reference.json`, 60 conversations, 3495 reply rows |
 | Stream on the CPU against that reference (gate 3) | cpu-tested | `qwen3_guard.stream_parity`: every gate passes (below) |
 | Stream re-tokenizer | cpu-tested | `qwen3_guard.retokenizer`: 570 texts, every split, a small tokenizer and the Qwen3 tokenizer |
@@ -44,9 +44,9 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 Logs: [evidence/2026-12-10-ctest-cpu-npu.txt](evidence/2026-12-10-ctest-cpu-npu.txt)
 (the 13 CPU tests other than `gen_parity`, with both models, after the NPU backend,
 1445 s: all pass, `npu_emulation` passes gate 4 on the default formats),
-`gen_parity` after the NPU backend: rerun queued on compute-host (a first rerun
-at 22:06 was interrupted before the test ran); the last completed run is in
-[evidence/2026-12-10-ctest-cpu-hip.txt](evidence/2026-12-10-ctest-cpu-hip.txt),
+[evidence/2026-12-10-ctest-cpu-npu-gen.txt](evidence/2026-12-10-ctest-cpu-npu-gen.txt)
+(`gen_parity` after the NPU backend, 585 s: all five gates pass with the
+same numbers; a first rerun at 22:06 was interrupted before the test ran),
 [evidence/2026-12-10-npu-emulation.txt](evidence/2026-12-10-npu-emulation.txt)
 and [.json](evidence/2026-12-10-npu-emulation.json) (the four formats),
 [evidence/2026-12-10-npu-plan.json](evidence/2026-12-10-npu-plan.json),
