@@ -9,7 +9,15 @@ Adapted into this repository from `src/models/qwen3_reranker/`: the config
 reader (`config.cpp`), the safetensors header handling and last-layer trim
 (`engine.cpp`), the probe (`probe.cpp`) and the split of template text and
 request text with the tokenizer calls (`prompt.cpp`). Each adapted file says
-so in its header. The MIT licence text is the same as this repository's
+so in its header.
+
+Copied with small changes into `src/backbone/hip/` (the GPU backend for
+Qwen3Guard-Gen): the engine (`engine.cpp`, `engine.hpp`), the kernels
+(`hip/kernels.hip`, `hip/kernels.hpp`) and the GEMM, attention, K/V-prep and
+RoPE helpers (`hip/rr_gemm.hpp`, `hip/rr_attn.hpp`, `hip/rr_kvprep.hpp`,
+`hip/rr_rope.hpp`), with their host planning moved to `plan.cpp`,
+`plan.hpp` and `rr_plan.hpp`. [UPSTREAM.md](UPSTREAM.md) lists every file
+with its SHA-256 and changes. The MIT licence text is the same as this repository's
 [LICENSE](LICENSE), with the copyright line above.
 
 ## LFM3 gufo extension (MIT)

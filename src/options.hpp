@@ -1,6 +1,8 @@
 // Command-line options the guard providers declare in extension.json:
-//   --guard-backend cpu|hip|npu   backbone backend (default cpu; hip and npu
-//                                 are planned and fail until built)
+//   --guard-backend cpu|hip|npu   backbone backend. Gen's default: hip when
+//                                 the build has it and a gfx1151 GPU is
+//                                 present, else cpu. Stream's default: cpu.
+//                                 npu is planned and fails until built
 //   --guard-threads N             CPU backend worker threads (default
 //                                 min(hardware threads, 16))
 // and for qwen3guard-stream (src/stream/session.hpp "Limits"):
@@ -29,10 +31,19 @@ inline constexpr char kStreamResponseTokensOption[] =
 inline constexpr char kStreamTtlOption[] = "--guard-stream-ttl";
 inline constexpr char kStreamKvMibOption[] = "--guard-stream-kv-mib";
 
-// Fills *out from the explicit option values. Returns false with *error for
-// an unknown backend or a thread count outside 1-256.
+// Fills *out from the explicit option values; *backend_given (when not null)
+// says whether --guard-backend was given. Returns false with *error for an
+// unknown backend or a thread count outside 1-256.
 bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
-                         backbone::BackboneOptions* out, std::string* error);
+                         backbone::BackboneOptions* out, std::string* error,
+                         bool* backend_given = nullptr);
+
+// Gen's backend: the one named when `given`; otherwise hip when the build has
+// it (factories.hip) and factories.hip_devices() finds a usable GPU, else
+// cpu. hip_devices is called only in that last case.
+[[nodiscard]] backbone::Backend ChooseGenBackend(
+    bool given, backbone::Backend named,
+    const backbone::BackendFactories& factories);
 
 // The stream limits from the explicit option values; each must be within
 // its range (sessions 1-64, user tokens 16-8192, reply tokens 16-8192, TTL

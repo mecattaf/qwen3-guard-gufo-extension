@@ -6,9 +6,14 @@
 namespace gufo::models::qwen3_guard {
 
 bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
-                         backbone::BackboneOptions* out, std::string* error) {
+                         backbone::BackboneOptions* out, std::string* error,
+                         bool* backend_given) {
+  if (backend_given != nullptr)
+    *backend_given = false;
   if (const auto* b =
           gufo::ext::FindOption<std::string>(options, kBackendOption)) {
+    if (backend_given != nullptr)
+      *backend_given = true;
     if (!backbone::ParseBackend(*b, &out->backend)) {
       if (error != nullptr)
         *error = std::string(kBackendOption) + ": unknown backend \"" + *b +
@@ -26,6 +31,16 @@ bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
     out->threads = static_cast<int>(*t);
   }
   return true;
+}
+
+backbone::Backend ChooseGenBackend(bool given, backbone::Backend named,
+                                   const backbone::BackendFactories& factories) {
+  if (given)
+    return named;
+  if (factories.hip != nullptr && factories.hip_devices != nullptr &&
+      factories.hip_devices() > 0)
+    return backbone::Backend::kHip;
+  return backbone::Backend::kCpu;
 }
 
 bool ReadStreamLimitOptions(const gufo::ext::ParsedOptions& options,

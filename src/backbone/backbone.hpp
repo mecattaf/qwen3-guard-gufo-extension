@@ -6,9 +6,12 @@
 // K/V. Model code (the Gen verdict, the Stream heads) works on the final
 // hidden rows it returns and on the output projection, so the same code runs
 // on every backend:
-//   cpu  this release: fp32 arithmetic on BF16 weights, the oracle for the
-//        others and the fallback when no accelerator is free;
-//   hip  (planned) Gen on the GPU, after the in-tree qwen3_reranker kernels;
+//   cpu  fp32 arithmetic on BF16 weights, the oracle for the others and the
+//        fallback when no accelerator is free;
+//   hip  Gen on the GPU (gfx1151), the in-tree qwen3_reranker engine and
+//        kernels (src/backbone/hip). Written and compiled, not yet run. Its
+//        states keep token ids, not K/V: every Forward re-runs the sequence
+//        from position 0 (KeepsKv() is false);
 //   npu  (planned) Stream on the XDNA NPU, after lfm3's npu/ backbone.
 // This header holds no guard types, so other Qwen3 models can reuse it.
 #pragma once
@@ -18,14 +21,24 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "src/backbone/config.hpp"
 
 namespace gufo::models::qwen3_guard::backbone {
 
 enum class Backend { kCpu, kHip, kNpu };
+
+// Thrown by an accelerator backend when its device or context is gone (a
+// sticky fault, the device removed). The device stays unusable for this
+// process; the runner refuses later requests instead of retrying.
+class DeviceLostError : public std::runtime_error {
+public:
+  using std::runtime_error::runtime_error;
+};
 
 [[nodiscard]] std::string_view BackendName(Backend b);
 // "cpu", "hip" or "npu".
@@ -82,6 +95,27 @@ public:
   virtual void Logits(const float* hidden, int rows,
                       std::span<const std::int32_t> vocab_ids, float* out) = 0;
 
+  // True when Forward keeps each position's K/V in the state, so extending a
+  // state costs only the new tokens (cpu). False when the state keeps only
+  // token ids and every Forward runs the whole sequence again (hip).
+  [[nodiscard]] virtual bool KeepsKv() const { return true; }
+
+  // Independent prefills from position 0, keeping no state. For sequence i
+  // and its last `keep_last` positions j (in position order): the final-norm
+  // hidden row to hidden[(i * keep_last + j) * hidden_size ...] when `hidden`
+  // is not null, and its logits over `head_ids` to
+  // head_logits[(i * keep_last + j) * head_ids.size() + c] when `head_ids` is
+  // not empty. `shared_prefix` > 0 promises that every sequence starts with
+  // the same shared_prefix tokens; a backend may run them once (hip) and the
+  // result is the same bits either way. Throws std::invalid_argument for a
+  // sequence shorter than keep_last or an id out of range; returns false when
+  // cancelled. The default runs Forward on a fresh state per sequence.
+  virtual bool PrefillLast(std::span<const std::vector<std::int32_t>> seqs,
+                           int keep_last, std::size_t shared_prefix,
+                           std::span<const std::int32_t> head_ids,
+                           float* head_logits, float* hidden,
+                           const std::function<bool()>& cancelled = {});
+
   // Bytes of weights the backend holds.
   [[nodiscard]] virtual std::size_t WeightBytes() const = 0;
   // Bytes one position of a SequenceState takes (its K and V in every
@@ -101,12 +135,35 @@ struct BackboneOptions {
   // Transformers ties the projection to the embedding in that case, so the
   // default follows it; see docs/DESIGN.md "Tied output head".
   bool prefer_stored_lm_head{false};
+  // For a backend that prefills many sequences together (hip): token prefixes
+  // that start many of them (the guard's policy preambles). It splits its
+  // attention work at the longest one a sequence starts with (the reranker's
+  // canonical tiling), so running a prefix once for a batch gives the same
+  // bits as running it per sequence. The cpu backend ignores them.
+  std::vector<std::vector<std::int32_t>> boundary_prefixes;
+  // The vocabulary rows PrefillLast is asked for most (the label tokens); hip
+  // reads them on the device in the same pass. The cpu backend ignores them.
+  std::vector<std::int32_t> readout_ids;
+};
+
+using BackboneFactory = std::unique_ptr<Backbone> (*)(
+    const std::string& dir, const BackboneOptions& options, std::string* err);
+
+// Backends built outside this library. The hip backend lives in the
+// gufo_qwen3_guard_hip target, which only HIP builds have; the provider passes
+// its factory in (src/provider.cpp). Null: not part of this build.
+struct BackendFactories {
+  BackboneFactory hip{nullptr};
+  // Number of usable GPUs for the hip backend (gfx1151). Called only to pick
+  // a default backend, never in a build without hip.
+  int (*hip_devices)(){nullptr};
 };
 
 // Loads <dir>/config.json and <dir>/model.safetensors onto `options.backend`.
 // Returns null with *err when the files are unusable or the backend is not
 // part of this build.
 [[nodiscard]] std::unique_ptr<Backbone> CreateBackbone(
-    const std::string& dir, const BackboneOptions& options, std::string* err);
+    const std::string& dir, const BackboneOptions& options, std::string* err,
+    const BackendFactories& factories = {});
 
 }  // namespace gufo::models::qwen3_guard::backbone

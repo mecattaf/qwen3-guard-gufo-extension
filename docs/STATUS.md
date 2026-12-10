@@ -3,7 +3,7 @@
 As of 2026-12-10. Labels: **written** (exists, not compiled), **compiled**,
 **cpu-tested** (ran on the CPU and passed), **reference-captured**
 (transformers output recorded), **measured**, **assumed**. Nothing here ran
-on a GPU or an NPU. All runs were on compute-host (AMD Strix Halo) under
+on a GPU or an NPU; the HIP Gen backend is compiled and has never run. All runs were on compute-host (AMD Strix Halo) under
 `runtime-test` with `HIP_VISIBLE_DEVICES`, `ROCR_VISIBLE_DEVICES` and
 `CUDA_VISIBLE_DEVICES` empty and a 12 GiB memory cap.
 
@@ -11,10 +11,10 @@ on a GPU or an NPU. All runs were on compute-host (AMD Strix Halo) under
 
 | Item | State | Evidence |
 |---|---|---|
-| In-tree build against gufo v0.41.0 (06aea4c2): 3 libraries, 8 tests | compiled | `intree.sh build`, status 0, no compiler warnings |
-| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | `Installed qwen3_guard 0.1.0 (..., sha256 2adca63eca95)` at eb1b244; no compiler warnings |
+| In-tree build against gufo v0.41.0 (06aea4c2): 5 libraries (with `gufo_qwen3_guard_hip` and `gufo_qwen3_guard_providers`), 11 tests | compiled | `intree.sh build`, status 0 in 77 s, peak 5.2 GB; HIP for gfx1151 (`.hip_fatbin` bundle `hip-amdgcn-amd-amdhsa--gfx1151`); the only warnings are 9 in unchanged donor device code (`rr_attn.hpp`, `rr_gemm.hpp`: compound literals, sign compare, an unused parameter, a loop not unrolled) |
+| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | with the HIP backend: `Installed qwen3_guard 0.1.0 (..., sha256 dc124223a016)`; the module holds the gfx1151 `.hip_fatbin`; the same 9 donor warnings. (Before the HIP backend: sha256 2adca63eca95 at eb1b244, no warnings.) |
 | `models.lock.json` in gufo's lock format | measured | gufo's `tools/models/lock.py` offline check: no problems (the earlier layout stopped `cmake` configure) |
-| Backbone interface (cpu; hip and npu report "not part of this build") | cpu-tested | `qwen3_guard.backbone` |
+| Backbone interface (cpu; hip through the provider's factory; npu reports "not part of this build") | cpu-tested | `qwen3_guard.backbone` |
 | Gen prompt: text and token ids | cpu-tested | `qwen3_guard.prompt` with the model |
 | Answer parser, request format, OpenAI mapping | cpu-tested | `qwen3_guard.answer` |
 | Probes (Gen, Stream, plain Qwen3, reranker, 4B shape) | cpu-tested | `qwen3_guard.probe` |
@@ -23,7 +23,10 @@ on a GPU or an NPU. All runs were on compute-host (AMD Strix Halo) under
 | Stream on the CPU against that reference (gate 3) | cpu-tested | `qwen3_guard.stream_parity`: every gate passes (below) |
 | Stream re-tokenizer | cpu-tested | `qwen3_guard.retokenizer`: 570 texts, every split, a small tokenizer and the Qwen3 tokenizer |
 | Stream heads, sessions, limits, errors (gate 7) | cpu-tested | `qwen3_guard.stream_session` on a synthetic checkpoint |
-| HIP Gen backend | not written yet | interface in `src/backbone/backbone.hpp` |
+| HIP Gen backend (`src/backbone/hip/`, from gufo's qwen3_reranker at 06aea4c2) | written, compiled, not run | in-tree and SDK builds above; never executed (no GPU in this run). Bring-up commands and gates: [HARDWARE.md](HARDWARE.md) |
+| HIP planner on the CPU (weights, boundary, micro-batches, packed layout, device bytes) | cpu-tested | `qwen3_guard.hip_plan`: every check passes, with the Gen checkpoint's header (310 of 310 planned tensors with the tied head, 311 of 311 with `lm_head.weight`; `lm_head.weight` stored separately, [151936, 1024]) |
+| Gen re-prefill path (the GPU's path) over the CPU backend | pending | `qwen3_guard.hip_inputs` |
+| `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151`) | compiled, not run | GPU lane only |
 | NPU Stream backend | not written yet | interface in `src/backbone/backbone.hpp` |
 | `gufo serve decision` / `gufo decide` end to end with this module | not run | the gufo binary was not started here. The tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call; the runner factories' option parsing is compiled, not run |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
@@ -207,11 +210,15 @@ reserved). The real model's memory under 4 full streams was not measured.
   8 to 17 tokens).
 - Reference (transformers, 8 threads): 278 s for the same 198 rows; 5.5 GiB
   peak RSS.
-- The CPU path is not tuned; the planned HIP backend is the fast path.
+- The CPU path is not tuned; the HIP backend (compiled, not run) is the
+  fast path. Its speed is unknown until the GPU lane (HARDWARE.md, step 6).
 
 ## Not done
 
-- The HIP Gen backend and the NPU Stream backend: not written yet.
+- The HIP Gen backend: written and compiled, never run (GPU lane:
+  HARDWARE.md). Its K/V decode kernel is not written (category decoding
+  re-runs the sequence per token); decide from GPU-lane timings.
+- The NPU Stream backend: not written yet.
 - Starting the gufo binary with the module (`gufo decide`,
   `gufo serve decision`, `gufo diagnose`), which belongs to the GPU phase of
   this run.

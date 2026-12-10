@@ -17,7 +17,8 @@ risky tokens in a row, so a proxy can stop a bad reply early.
 
 - **gufo version:** 0.41.0 (06aea4c2), extension API 0.3.76 or newer
 - **Tested on:** Linux, on the CPU of an AMD Strix Halo machine. Nothing in
-  this repository has run on a GPU or an NPU.
+  this repository has run on a GPU or an NPU. The GPU backend for Gen is
+  written and compiles for gfx1151; it has never run.
 - **Models:** Qwen3Guard-Gen-0.6B at revision `fada3b2f`; Qwen3Guard-Stream-0.6B
   at revision `74e14791`. Hashes in [models.lock.json](models.lock.json).
 
@@ -26,7 +27,7 @@ risky tokens in a row, so a proxy can stop a bad reply early.
 | Part | State |
 |---|---|
 | `qwen3guard-gen-0.6b` on the CPU | works; matches transformers (below) |
-| `qwen3guard-gen-0.6b` on the GPU (HIP) | not written yet |
+| `qwen3guard-gen-0.6b` on the GPU (HIP, gfx1151) | written and compiled, **never run**: gufo's in-tree `qwen3_reranker` engine and kernels, adapted ([docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run) |
 | `qwen3guard-stream-0.6b` on the CPU | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
 | `qwen3guard-stream-0.6b` on the NPU | not written yet |
 | A proxy that attaches Stream to a chat model's replies | not part of this repository; the contract it uses is below |
@@ -59,8 +60,8 @@ a shared machine (docs/STATUS.md). Stream's parity test rated 60
 conversations in one call each and streamed 108 replies in pieces in 211 s
 on 16 threads (measured); the delay of a single push was not measured. Use
 the CPU path to check results, or where a second's delay does not matter.
-The GPU (Gen) and NPU (Stream) backends meant to be fast are not written
-yet.
+The GPU backend for Gen is written and compiled but has not run, so its
+speed is unknown. The NPU backend for Stream is not written yet.
 
 ## Quick start
 
@@ -224,7 +225,7 @@ replies".
 
 | Option | Commands | Default | Meaning |
 |---|---|---|---|
-| `--guard-backend` | `decide`, `serve decision` | `cpu` | only `cpu` in this release |
+| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` when the build has it and a gfx1151 GPU is present, else `cpu`; Stream: `cpu` | `cpu` or `hip` (Gen only; never run yet); `npu` is planned |
 | `--guard-threads` | `decide`, `serve decision` | up to 16 | CPU threads (1 to 256) |
 | `--guard-stream-sessions` | `decide`, `serve decision` | 4 | Stream: open streams at once (1 to 64) |
 | `--guard-stream-user-tokens` | `decide`, `serve decision` | 1024 | Stream: tokens of a user turn (16 to 8192) |
@@ -246,29 +247,40 @@ extension directory:
 
 ```sh
 cmake -S gufo -B build -G Ninja -DGUFO_EXTENSION_DIRS=/path/to/qwen3-guard-gufo-extension
-cmake --build build --target gufo_qwen3_guard qwen3_guard_backbone_test \
-  qwen3_guard_prompt_test qwen3_guard_answer_test qwen3_guard_probe_test \
-  qwen3_guard_gen_parity_test qwen3_guard_retokenizer_test \
-  qwen3_guard_stream_session_test qwen3_guard_stream_parity_test
+cmake --build build --target gufo_qwen3_guard gufo_qwen3_guard_providers \
+  qwen3_guard_backbone_test qwen3_guard_prompt_test qwen3_guard_answer_test \
+  qwen3_guard_probe_test qwen3_guard_gen_parity_test \
+  qwen3_guard_retokenizer_test qwen3_guard_stream_session_test \
+  qwen3_guard_stream_parity_test qwen3_guard_hip_plan_test \
+  qwen3_guard_hip_inputs_test
 ```
+
+A build with HIP (gufo's default, `ENGINE_ENABLE_HIP=ON`) also has the GPU
+backend `gufo_qwen3_guard_hip` and its test `qwen3_guard_hip_gen_test`.
 
 ## Tests
 
 ```sh
-ctest --test-dir build -L qwen3_guard
+ctest --test-dir build -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.'
 GUFO_QWEN3_GUARD_GEN_MODEL=/path/to/Qwen3Guard-Gen-0.6B \
 GUFO_QWEN3_GUARD_STREAM_MODEL=/path/to/Qwen3Guard-Stream-0.6B \
-  ctest --test-dir build -L qwen3_guard
+  ctest --test-dir build -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.'
 ```
 
-Without a model, the backbone, prompt-text, parser, probe, re-tokenizer and
-Stream session tests run (the last two on a small synthetic checkpoint and
+`qwen3_guard.hip_gen` (labels `gpu;hip;gfx1151`) runs on the GPU and is
+left out above; [docs/HARDWARE.md](docs/HARDWARE.md) says how to run it.
+
+Without a model, the backbone, prompt-text, parser, probe, re-tokenizer,
+Stream session and GPU-planner (`hip_plan`) tests run (the last two on a small synthetic checkpoint and
 tokenizer they write), and the parity tests report themselves skipped. With
 the models, the prompt test also checks token ids against the Hugging Face
 tokenizer, the re-tokenizer test also runs with the Qwen3 tokenizer, the Gen
 parity test runs the 198 reference conversations (11 minutes on 16 CPU
 threads, measured) and the Stream parity test the 60 Stream conversations
-(4 minutes on 16 CPU threads after the model load, measured). `tools/reference/gen_reference.py` and
+(4 minutes on 16 CPU threads after the model load, measured), and
+`hip_inputs` checks on the CPU that the GPU path reads the same prompt ids,
+label tokens and preambles as the CPU path and gives the CPU path's verdicts
+bit for bit when its host logic runs over the CPU backend. `tools/reference/gen_reference.py` and
 `tools/reference/stream_reference.py` regenerate the references with
 transformers; `tools/eval/build_eval_set.py` rebuilds the frozen evaluation
 set from the pinned sources.
@@ -277,7 +289,13 @@ set from the pinned sources.
 
 One Qwen3 dense backbone (28 layers, grouped-query attention, q/k RMSNorm,
 rotary positions, SwiGLU) serves both models through a `Backbone` interface
-with a CPU backend now; HIP and NPU backends are not written yet. Stream adds
+with a CPU backend and, for Gen, a HIP backend (written and compiled, never
+run): gufo's in-tree Qwen3-Reranker engine, which packs many conversations
+into one forward pass, runs the shared policy text once and reads the three
+label tokens' logits on the GPU. It keeps no K/V between calls, so decoding
+the categories re-runs the conversation for every new token (fine for the
+short answer; a K/V decode kernel is a follow-up). The NPU backend is not
+written yet. Stream adds
 two small head stacks on the backbone's last hidden row, a K/V cache per
 stream, and a re-tokenizer that turns any text into final Qwen3 tokens. The CPU backend
 computes in FP32 on the BF16 weights, with fixed-order sums so that the
@@ -300,6 +318,10 @@ does.
 
 - The backbone structure, prompt split, probe and safetensors reading are
   adapted from gufo's in-tree `qwen3_reranker` at 06aea4c2 (MIT).
+- The GPU backend (`src/backbone/hip/`: engine, kernels, attention planner)
+  is gufo's in-tree `qwen3_reranker` engine and kernels at 06aea4c2 (MIT,
+  gufo contributors), copied with the smallest changes; every file and change
+  is listed in [UPSTREAM.md](UPSTREAM.md).
 - The persistent thread pool follows the LFM3 gufo extension at 53d92491
   (MIT).
 - The request and result shape follows the pplx-decider gufo extension at

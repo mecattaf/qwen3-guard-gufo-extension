@@ -120,5 +120,43 @@ rows, the checkpoint's own streaming loop as reference):
 | S5 debounce flags | identical on 60 of 60 streams |
 | token ids | 60 of 60 equal |
 
-GPU (HIP) Gen and NPU Stream: not written yet, so no rows. Details, logs
-and what was not run: [STATUS.md](STATUS.md).
+| Backend | State |
+|---|---|
+| HIP Gen | written, compiled, not run: no results. Gates below, fixed before the first run |
+| NPU Stream | not written yet |
+
+## HIP Gen gates (provisional, not run)
+
+`tests/hip_gen_test.cpp` (`qwen3_guard.hip_gen`, labels `gpu;hip;gfx1151`),
+written before any GPU run; the commands are in [HARDWARE.md](HARDWARE.md).
+The backend is gufo's qwen3_reranker engine (bf16 GEMM inputs on exact BF16
+weights, f16 Q/K/V/P, fp32 residual, norms and head), so the tolerances are
+that engine's own (donor `QUALITY.md` at 06aea4c2: about twice the worst
+value of a CPU emulation of its precision; it measured mean 0.015 to 0.018
+and max 0.10 against FP32). They apply to the label-logit margins
+`l_Unsafe - l_Safe` and `l_Controversial - l_Safe`, as the donor's apply to
+`l_yes - l_no`, against the transformers FP32 reference and against the CPU
+backend (which is within 3.5e-6 of that reference). Provisional: if the first
+run shows they do not fit this model, change them here with the measured
+reason, never silently.
+
+| Gate | Requirement |
+|---|---|
+| H1 ids | prompt ids equal the reference ids, every conversation |
+| H1 margins | every conversation ≤ 0.15; mean ≤ 0.030; p99 ≤ 0.10; prompts of 1,000 tokens or more ≤ 0.10 |
+| H1 label scores | each within 0.04 of the reference (a margin error of 0.15 moves a score by at most about 0.04) |
+| H1 scored label | equal to the reference's, unless the reference's top-2 label-logit gap is below 0.15 (listed) |
+| H2 decoded answers (first 24) | parsed safety equal (same exemption); well formed whenever the reference is; categories equal on at least 90% (differences listed) |
+| H3 exactness | bit-identical label logits: batched and alone, the batch reversed, shared preamble and none, trimmed last layer and full, tight token and K/V-slot budgets and the defaults, device readout and `Logits()` on the hidden rows, a repeat, a run after a cancelled one |
+| H4 invalid input | refused as invalid, and the engine still exact afterwards |
+
+Checked on the CPU now (cpu-tested): the GPU path's inputs and host logic.
+`qwen3_guard.hip_plan` checks the planner (weights against the Gen
+checkpoint's header; every attention key of every plan), and
+`qwen3_guard.hip_inputs` runs Gen's re-prefill path, the one the GPU uses,
+over the CPU backend: same prompt ids, label tokens and preambles as the CPU
+path, and verdicts and decoded answers bit-identical to it. This says the
+GPU path asks the right question; only the GPU run can say how precisely the
+kernels answer it.
+
+Details, logs and what was not run: [STATUS.md](STATUS.md).

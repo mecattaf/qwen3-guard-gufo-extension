@@ -26,8 +26,10 @@ the NPU. The CPU backend is built always and is the oracle for both.
 
 `src/backbone/backbone.hpp` is the device boundary:
 
-- `Backend {kCpu, kHip, kNpu}`, chosen by `--guard-backend` (default `cpu`;
-  `hip` and `npu` fail with "not part of this build").
+- `Backend {kCpu, kHip, kNpu}`, chosen by `--guard-backend`. Gen's default
+  is `hip` when the build has the hip backend and a gfx1151 GPU is visible,
+  else `cpu` (`ChooseGenBackend`); Stream's default is `cpu` and it refuses
+  `hip`. `npu` fails with "not part of this build".
 - `SequenceState`: one sequence's KV cache with a fixed capacity.
   `NewState`, `Clone(state, length, capacity)`, `Truncate`.
 - `Forward(state, ids, keep, hidden, cancelled)`: appends `ids` at the
@@ -35,17 +37,70 @@ the NPU. The CPU backend is built always and is the oracle for both.
   `keep` (indices into `ids`). Cancellation leaves the state unchanged.
 - `Logits(hidden, rows, vocab_subset, out)`: the output head, full or over a
   subset of the vocabulary.
+- `PrefillLast(seqs, keep_last, shared_prefix, head_ids, head_logits,
+  hidden)`: independent prefills from position 0 that read the last
+  `keep_last` rows of each sequence (hidden rows and logits over `head_ids`),
+  keeping no state. The default runs `Forward` per sequence; hip packs them
+  into one forward and runs a shared prefix once.
+- `KeepsKv()`: false for hip, whose states hold token ids only.
+- `DeviceLostError`: thrown when the GPU is gone; the Gen runner then refuses
+  every later request (gufo's `DecisionRunner` has no `device_lost` hook in
+  API 0.3.76, unlike `RerankRunner`).
 
 Gen uses `Forward` for the prompt and one token at a time for decoding;
 Stream uses `Forward` for the user turn and then for up to 16 reply tokens at
 a time, keeping every row, with one `SequenceState` per stream.
 `SequenceState::bytes()` and `Backbone::StateBytesPerPosition()` let the
 session layer budget K/V memory before a state grows; the CPU state grows
-geometrically but never past its capacity. A HIP backend (*planned*) implements the
-same interface; it can adapt gufo's in-tree reranker kernels and needs a KV
-cache the reranker lacks. An NPU backend (*planned*) follows the LFM3
+geometrically but never past its capacity. An NPU backend (*planned*) follows the LFM3
 extension's pattern (Q8Gemm for up to 16 rows, BfpGemm for longer prompts,
 host ops for norms, RoPE and attention).
+
+### HIP backend (written, compiled, not run)
+
+`src/backbone/hip/` is gufo's in-tree Qwen3-Reranker engine at 06aea4c2
+(MIT), copied with the smallest changes ([UPSTREAM.md](../UPSTREAM.md)):
+BF16 weights repacked with row pitch k + 64, batch-invariant WMMA GEMMs
+with fused epilogues (qkv + q/k-norm + RoPE, O + residual + norm, gate/up +
+SiLU, down + residual), packed varlen attention over 16-query tiles,
+canonical tiling at a boundary, a shared prefix run once per micro-batch,
+the last layer trimmed to the rows that are read, micro-batches by tokens and
+K/V slots, and HIP errors mapped to `kDeviceLost` or `kFailed`. Its kernels
+are written for this one shape (Qwen3-0.6B), which Gen-0.6B has.
+
+What changed for the guard:
+
+- Readout: the reranker read one row per pair and dotted it with the "yes"
+  and "no" rows of the head. The guard reads `keep_last` rows per sequence
+  (the last prompt row and the two `Safety:` rows) through `FinalNorm` and
+  `HeadRows`, which dots them with any list of head rows: the three label
+  tokens on the device, or the whole vocabulary through `Logits()`.
+- Boundary: the reranker split each pair at the token after `<Document>:`;
+  the guard splits at the longest policy preamble (201 or 267 tokens) the
+  sequence starts with, so a conversation's rows run the same tiles whether
+  the preamble is shared or not.
+- Output head: the Gen checkpoint stores `lm_head.weight` separately and sets
+  `tie_word_embeddings`; like the CPU backend, hip reads the embedding unless
+  `prefer_stored_lm_head` is set.
+- Host planning (weight layout, packed rows, attention sequences, budgets,
+  device bytes) moved to `plan.cpp` and `rr_plan.hpp`, which build without
+  HIP and are tested on the CPU.
+
+The engine keeps no K/V between calls. The adapter's states therefore hold
+token ids, and `Forward` re-runs the whole sequence (`KeepsKv()` false).
+`GenModel` takes its re-prefill path on such a backend: the verdicts of a
+whole request in one `PrefillLast` per mode with the preamble shared (no
+prefix cache: the shared prefix replaces it), and category decoding by
+greedy re-prefill, every still-decoding conversation in step, at most 128
+new tokens. The same path runs over the CPU backend in
+`qwen3_guard.hip_inputs` and matches `Classify` bit for bit. Whether the
+re-prefill decoding is fast enough, or a K/V decode kernel is needed, is to
+be decided from GPU-lane timings ([HARDWARE.md](HARDWARE.md)).
+
+Linking: `gufo_qwen3_guard_hip` exists only in HIP builds. The provider
+registration (`gufo_qwen3_guard_providers`) links it there and passes its
+factory to the Gen runner (`backbone::BackendFactories`); the runtime
+library and the CPU tests never link HIP.
 
 ### CPU backend
 
@@ -97,7 +152,9 @@ against an independent tokenization with the Hugging Face tokenizer.
 
 ### Prefix cache
 
-The template text before the first message is the same for every request of
+(CPU backend. The hip backend shares the same preambles inside each packed
+prefill instead; see "HIP backend".) The template text before the first
+message is the same for every request of
 a mode. The model loads with the KV cache of `<|im_start|>` + head text +
 `USER:` for both modes, and a request reuses the longest common prefix of
 token ids (so the cache stays exact even when BPE merges across the

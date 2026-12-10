@@ -19,10 +19,10 @@
       "model_ids": [
         "qwen3guard-gen-0.6b"
       ],
-      "target": "gufo_qwen3_guard_runtime",
+      "target": "gufo_qwen3_guard_providers",
       "entry": "qwen3_guard_gen_provider_register",
       "serving": {
-        "hip": false
+        "hip": true
       }
     },
     {
@@ -34,7 +34,7 @@
       "model_ids": [
         "qwen3guard-stream-0.6b"
       ],
-      "target": "gufo_qwen3_guard_runtime",
+      "target": "gufo_qwen3_guard_providers",
       "entry": "qwen3_guard_stream_provider_register",
       "serving": {
         "hip": false
@@ -53,7 +53,7 @@
         "qwen3guard-gen",
         "qwen3guard-stream"
       ],
-      "help": "Backbone backend: cpu (default; hip and npu are planned and not in this release)"
+      "help": "Backbone backend: cpu, hip or npu. qwen3guard-gen: hip when this build has it and a gfx1151 GPU is present, else cpu. qwen3guard-stream: cpu (npu planned)"
     },
     {
       "name": "--guard-threads",
@@ -199,6 +199,14 @@
     "gufo_qwen3_guard_runtime": {
       "requires": []
     },
+    "gufo_qwen3_guard_hip": {
+      "requires": [
+        "hip"
+      ]
+    },
+    "gufo_qwen3_guard_providers": {
+      "requires": []
+    },
     "qwen3_guard_backbone_test": {
       "requires": [
         "testing"
@@ -243,6 +251,25 @@
     },
     "qwen3_guard_stream_parity_test": {
       "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_hip_plan_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_hip_inputs_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_hip_gen_test": {
+      "requires": [
+        "hip",
         "testing"
       ],
       "role": "test"
@@ -301,6 +328,18 @@
     {
       "target": "qwen3_guard_stream_parity_test",
       "ctest": "qwen3_guard\\.stream_parity"
+    },
+    {
+      "target": "qwen3_guard_hip_plan_test",
+      "ctest": "qwen3_guard\\.hip_plan"
+    },
+    {
+      "target": "qwen3_guard_hip_inputs_test",
+      "ctest": "qwen3_guard\\.hip_inputs"
+    },
+    {
+      "target": "qwen3_guard_hip_gen_test",
+      "ctest": "qwen3_guard\\.hip_gen"
     }
   ],
   "test_labels": [

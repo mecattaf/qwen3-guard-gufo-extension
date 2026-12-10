@@ -1,17 +1,19 @@
 # Qwen3Guard-Gen-0.6B and Qwen3Guard-Stream-0.6B as Gufo decision providers.
 #
-# Everything here builds without a GPU. External extensions include only their
-# own directory and Gufo's public <gufo/ext/...> headers, and link
-# gufo_ext_runtime plus gufo::qwen_family (Gufo's Qwen tokenizer; an
-# experimental header, see README "Gufo compatibility") and the C++ threads
-# library. No downloads, no processes, no compile flags.
+# Everything but gufo_qwen3_guard_hip (and its GPU test) builds without a GPU.
+# External extensions include only their own directory and Gufo's public
+# <gufo/ext/...> headers, and link gufo_ext_runtime plus gufo::qwen_family
+# (Gufo's Qwen tokenizer; an experimental header, see README "Gufo
+# compatibility") and the C++ threads library; the hip target also links
+# gufo_ext_hip and hip::host. No downloads, no processes.
 
 if(NOT TARGET Threads::Threads)
   find_package(Threads REQUIRED)
 endif()
 
 # The Qwen3 dense backbone (config, safetensors reading, CPU backend, prefix
-# cache). No guard types, so other Qwen3 models can reuse it.
+# cache, and the host-only planner of the hip backend, so CPU builds and tests
+# have it). No guard types, so other Qwen3 models can reuse it.
 gufo_extension_target(
   NAME gufo_qwen3_guard_backbone
   SOURCES
@@ -21,14 +23,15 @@ gufo_extension_target(
     src/backbone/prefix_cache.cpp
     src/backbone/tensor_file.cpp
     src/backbone/thread_pool.cpp
+    src/backbone/hip/plan.cpp
   LINK_LIBRARIES
     gufo_ext_runtime
     Threads::Threads
 )
 
 # Host tier: registration entry, probes, tokenizer, the Gen prompt, labels,
-# answer parser and request format, the Stream head layout and the streaming
-# re-tokenizer.
+# answer parser, request format and batch planner, the Stream head layout and
+# the streaming re-tokenizer.
 gufo_extension_target(
   NAME gufo_qwen3_guard
   SOURCES
@@ -36,6 +39,7 @@ gufo_extension_target(
     src/options.cpp
     src/probe.cpp
     src/tokenizer.cpp
+    src/gen/batch.cpp
     src/gen/labels.cpp
     src/gen/parse.cpp
     src/gen/prompt.cpp
@@ -48,7 +52,7 @@ gufo_extension_target(
     gufo::qwen_family
 )
 
-# Runners and provider registration.
+# Models and runners (no HIP: the CPU tests link this).
 gufo_extension_target(
   NAME gufo_qwen3_guard_runtime
   SOURCES
@@ -60,22 +64,64 @@ gufo_extension_target(
     src/stream/runner.cpp
     src/stream/session.cpp
     src/stream/session_json.cpp
-    src/provider.cpp
   LINK_LIBRARIES
     gufo_qwen3_guard
     gufo_qwen3_guard_backbone
     gufo_ext_runtime
 )
 
+# The hip backend of the backbone for Qwen3Guard-Gen: the engine and kernels
+# of gufo's in-tree qwen3_reranker at 06aea4c2 (MIT; UPSTREAM.md), compiled for
+# gfx1151. Only HIP builds have this target. Written and compiled; not yet run.
+gufo_extension_target(
+  NAME gufo_qwen3_guard_hip
+  SOURCES
+    src/backbone/hip/engine.cpp
+    src/backbone/hip/hip_backbone.cpp
+  LINK_LIBRARIES
+    gufo_qwen3_guard_backbone
+    gufo_ext_runtime
+    gufo_ext_hip
+    hip::host
+)
+if(TARGET gufo_qwen3_guard_hip)
+  gufo_extension_hip_sources(gufo_qwen3_guard_hip
+    SOURCES src/backbone/hip/kernels.hip)
+  # kernels.hpp includes the host planner (plan.hpp, std::span).
+  set_target_properties(gufo_qwen3_guard_hip PROPERTIES
+    HIP_STANDARD 20 HIP_STANDARD_REQUIRED YES)
+endif()
+
+# Provider registration. In a HIP build it links the hip backend and passes
+# its factory to the Gen runner (ENGINE_ENABLE_HIP, as pplx-decider's and
+# lfm3's host targets do); in a CPU build Gen runs on cpu.
+gufo_extension_target(
+  NAME gufo_qwen3_guard_providers
+  SOURCES
+    src/provider.cpp
+  LINK_LIBRARIES
+    gufo_qwen3_guard_runtime
+    gufo_qwen3_guard
+    gufo_qwen3_guard_backbone
+    gufo_ext_runtime
+)
+if(TARGET gufo_qwen3_guard_providers AND TARGET gufo_qwen3_guard_hip)
+  target_link_libraries(gufo_qwen3_guard_providers PRIVATE gufo_qwen3_guard_hip)
+  target_compile_definitions(gufo_qwen3_guard_providers PRIVATE
+    ENGINE_ENABLE_HIP=1)
+endif()
+
 foreach(target IN ITEMS gufo_qwen3_guard_backbone gufo_qwen3_guard
-                        gufo_qwen3_guard_runtime)
+                        gufo_qwen3_guard_runtime gufo_qwen3_guard_hip
+                        gufo_qwen3_guard_providers)
   if(TARGET ${target})
     target_include_directories(${target} PUBLIC
       "$<BUILD_INTERFACE:${GUFO_EXTENSION_BUILD_ROOT}>")
   endif()
 endforeach()
 
-# Tests (CPU only). The parity tests need the model and its reference
+# Tests. All CPU but qwen3_guard.hip_gen (labels gpu;hip;gfx1151; HIP builds
+# only; first run in the GPU lane, docs/HARDWARE.md). The parity tests need the model and its reference
 # (GUFO_QWEN3_GUARD_GEN_MODEL and tests/fixtures/gen/reference.json;
 # GUFO_QWEN3_GUARD_STREAM_MODEL and tests/fixtures/stream/reference.json) and
 # skip with 77 without them. The re-tokenizer and session tests run on a
@@ -124,9 +170,33 @@ gufo_extension_target(
                  gufo_qwen3_guard_backbone gufo_ext_runtime
 )
 
+gufo_extension_target(
+  NAME qwen3_guard_hip_plan_test
+  SOURCES tests/hip_plan_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_hip_inputs_test
+  SOURCES tests/hip_inputs_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_hip_gen_test
+  SOURCES tests/hip_gen_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_hip gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_runtime gufo_ext_hip
+                 hip::host
+)
+if(TARGET qwen3_guard_hip_gen_test)
+  target_compile_definitions(qwen3_guard_hip_gen_test PRIVATE
+    ENGINE_ENABLE_HIP=1)
+endif()
+
 foreach(test IN ITEMS qwen3_guard_prompt_test qwen3_guard_gen_parity_test
                       qwen3_guard_answer_test qwen3_guard_retokenizer_test
-                      qwen3_guard_stream_parity_test)
+                      qwen3_guard_stream_parity_test qwen3_guard_hip_inputs_test
+                      qwen3_guard_hip_gen_test)
   if(TARGET ${test})
     target_compile_definitions(${test} PRIVATE
       QWEN3_GUARD_FIXTURES="${GUFO_EXTENSION_BUILD_ROOT}/tests/fixtures")
@@ -183,6 +253,38 @@ if(TARGET qwen3_guard_stream_parity_test)
     COMMAND qwen3_guard_stream_parity_test --out stream_parity_report.json)
   set_tests_properties(qwen3_guard.stream_parity PROPERTIES
     LABELS "qwen3_guard;cpu;stream;quality;external-model"
+    RESOURCE_LOCK qwen3_guard_model
+    SKIP_RETURN_CODE 77
+    TIMEOUT 3600)
+endif()
+
+if(TARGET qwen3_guard_hip_plan_test)
+  # The hip backend's host planner (weights, boundary, micro-batches, packed
+  # layout, device bytes) against the donor's rules; no model, no GPU. Its
+  # labels avoid "hip" so the CPU lane (-LE 'gpu|hip|npu') runs it.
+  add_test(NAME qwen3_guard.hip_plan COMMAND qwen3_guard_hip_plan_test)
+  set_tests_properties(qwen3_guard.hip_plan PROPERTIES
+    LABELS "qwen3_guard;cpu;gen;plan")
+endif()
+if(TARGET qwen3_guard_hip_inputs_test)
+  # The hip path's inputs (prompt, ids, label tokens, preambles, groups) are
+  # the CPU backend's, and the re-prefill path gives Classify's verdicts bit
+  # for bit on the CPU backend. Needs GUFO_QWEN3_GUARD_GEN_MODEL; 77 without.
+  add_test(NAME qwen3_guard.hip_inputs COMMAND qwen3_guard_hip_inputs_test)
+  set_tests_properties(qwen3_guard.hip_inputs PROPERTIES
+    LABELS "qwen3_guard;cpu;gen;quality;external-model"
+    RESOURCE_LOCK qwen3_guard_model
+    SKIP_RETURN_CODE 77
+    TIMEOUT 3600)
+endif()
+if(TARGET qwen3_guard_hip_gen_test)
+  # GPU lane only (docs/HARDWARE.md): HIP label probabilities against the CPU
+  # backend and the transformers reference, and the engine's exactness
+  # guarantees. 77 without GUFO_QWEN3_GUARD_GEN_MODEL or a gfx1151 device.
+  add_test(NAME qwen3_guard.hip_gen
+    COMMAND qwen3_guard_hip_gen_test --out hip_gen_report.json)
+  set_tests_properties(qwen3_guard.hip_gen PROPERTIES
+    LABELS "qwen3_guard;gpu;hip;gfx1151;gen;quality;external-model"
     RESOURCE_LOCK qwen3_guard_model
     SKIP_RETURN_CODE 77
     TIMEOUT 3600)

@@ -36,6 +36,16 @@ std::unique_ptr<gufo::ext::DecisionRunner> CreateStreamRunner(
   StreamModel::Options mo;
   if (!ReadBackboneOptions(options.provider_options, &mo.backbone, error))
     return nullptr;
+  if (mo.backbone.backend == backbone::Backend::kHip) {
+    // The hip backend keeps no K/V between calls (it re-runs a sequence from
+    // its start), which suits Gen's one-shot verdicts, not a stream that
+    // grows token by token.
+    if (error != nullptr)
+      *error =
+          "the hip backend serves qwen3guard-gen only; qwen3guard-stream runs "
+          "on cpu (npu planned)";
+    return nullptr;
+  }
   StreamLimitOptions lo;
   if (!ReadStreamLimitOptions(options.provider_options, &lo, error))
     return nullptr;
