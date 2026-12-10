@@ -18,21 +18,29 @@ on a GPU or an NPU; the HIP Gen backend is compiled and has never run. All runs 
 | Gen prompt: text and token ids | cpu-tested | `qwen3_guard.prompt` with the model |
 | Answer parser, request format, OpenAI mapping | cpu-tested | `qwen3_guard.answer` |
 | Probes (Gen, Stream, plain Qwen3, reranker, 4B shape) | cpu-tested | `qwen3_guard.probe` |
-| Gen on the CPU against transformers FP32 | cpu-tested, reference-captured | `qwen3_guard.gen_parity`: all five gates pass on 198 conversations (rerun after the Stream changes, 653 s) |
+| Gen on the CPU against transformers FP32 | cpu-tested, reference-captured | `qwen3_guard.gen_parity`: all five gates pass on 198 conversations (rerun after the HIP backend changes to `GenModel`, 634 s: same numbers) |
 | Stream reference: the checkpoint's own streaming loop | reference-captured | `tests/fixtures/stream/reference.json`, 60 conversations, 3495 reply rows |
 | Stream on the CPU against that reference (gate 3) | cpu-tested | `qwen3_guard.stream_parity`: every gate passes (below) |
 | Stream re-tokenizer | cpu-tested | `qwen3_guard.retokenizer`: 570 texts, every split, a small tokenizer and the Qwen3 tokenizer |
 | Stream heads, sessions, limits, errors (gate 7) | cpu-tested | `qwen3_guard.stream_session` on a synthetic checkpoint |
 | HIP Gen backend (`src/backbone/hip/`, from gufo's qwen3_reranker at 06aea4c2) | written, compiled, not run | in-tree and SDK builds above; never executed (no GPU in this run). Bring-up commands and gates: [HARDWARE.md](HARDWARE.md) |
 | HIP planner on the CPU (weights, boundary, micro-batches, packed layout, device bytes) | cpu-tested | `qwen3_guard.hip_plan`: every check passes, with the Gen checkpoint's header (310 of 310 planned tensors with the tied head, 311 of 311 with `lm_head.weight`; `lm_head.weight` stored separately, [151936, 1024]) |
-| Gen re-prefill path (the GPU's path) over the CPU backend | pending | `qwen3_guard.hip_inputs` |
+| Gen re-prefill path (the GPU's path) over the CPU backend | cpu-tested | `qwen3_guard.hip_inputs` on 48 reference conversations (all 20 response-mode ones): the hip factory receives the label tokens (22291, 73067, 2093) as readout ids and both preambles (201 and 267 tokens) as boundaries; every packed prefill is a reference prompt + "Safety:" read at its last 3 rows, the mode's preamble shared (one conversation that opens with an assistant message has none and runs unshared); verdicts bit-identical to `Classify` on the CPU backend (48 of 48, also with the batch reversed); decoded answers token-identical (6 of 6); backend choice and the device-loss refusal of the Gen runner (simulated `DeviceLostError`) |
 | `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151`) | compiled, not run | GPU lane only |
 | NPU Stream backend | not written yet | interface in `src/backbone/backbone.hpp` |
 | `gufo serve decision` / `gufo decide` end to end with this module | not run | the gufo binary was not started here. The tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call; the runner factories' option parsing is compiled, not run |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
 | Registry entry | written (draft, not submitted) | [registry/](../registry/README.md) |
 
-Logs: [evidence/2026-12-10-ctest-cpu-stream.txt](evidence/2026-12-10-ctest-cpu-stream.txt)
+Logs: [evidence/2026-12-10-ctest-cpu-hip.txt](evidence/2026-12-10-ctest-cpu-hip.txt)
+(all 10 CPU tests with both models, 1653 s, after the HIP backend: every
+test passes, Gen parity unchanged),
+[evidence/2026-12-10-hip-build.txt](evidence/2026-12-10-hip-build.txt) (HIP
+compile and SDK install),
+[evidence/2026-12-10-hip-inputs-run1.txt](evidence/2026-12-10-hip-inputs-run1.txt)
+(the first `hip_inputs` run: one check failed on a wrong expectation of the
+test, since corrected, see the file),
+[evidence/2026-12-10-ctest-cpu-stream.txt](evidence/2026-12-10-ctest-cpu-stream.txt)
 (all 8 tests with both models, at eb1b244),
 [evidence/2026-12-10-stream-parity.json](evidence/2026-12-10-stream-parity.json),
 [evidence/2026-12-10-stream-reference.txt](evidence/2026-12-10-stream-reference.txt),
@@ -212,6 +220,34 @@ reserved). The real model's memory under 4 full streams was not measured.
   peak RSS.
 - The CPU path is not tuned; the HIP backend (compiled, not run) is the
   fast path. Its speed is unknown until the GPU lane (HARDWARE.md, step 6).
+
+## HIP Gen backend (compiled, not run)
+
+- Source: gufo's in-tree `qwen3_reranker` engine and kernels at 06aea4c2,
+  copied into `src/backbone/hip/` ([UPSTREAM.md](../UPSTREAM.md) lists every
+  donor file with its SHA-256 and changes). Compiled for gfx1151 in-tree and
+  through `gufo extension install` (evidence above). Never executed: no GPU
+  device was visible to any run, and `qwen3_guard.hip_gen` was not started.
+- Includes (read, checked with grep): only `<gufo/ext/...>` (including
+  `safetensors.hpp`, which the donor already used), HIP headers and this
+  repository's headers. The donor's private names (`src/models/...`,
+  `<gufo/ext/generated/qwen3_reranker_constants.hpp>`) are gone; nothing
+  needed was missing from the public surface.
+- Finding (read): gufo's `DecisionRunner` (API 0.3.76) has no
+  `device_lost()` hook, unlike `RerankRunner`, which the donor's runner uses to
+  tell the host its GPU is gone. The Gen runner refuses every request after a
+  device loss by itself (cpu-tested with a simulated loss); the host does not
+  learn of it.
+- Warnings: 9, all on unchanged donor lines of `rr_attn.hpp` and
+  `rr_gemm.hpp` (the same code builds in gufo's tree); left as they are to
+  keep the copy exact.
+- Device memory (computed by `qwen3_guard.hip_plan`): weights 1.151 GiB
+  (tied head) or 1.441 GiB (with `lm_head.weight`); activations up to about
+  2.15 GiB for a 48,900-row packed forward.
+- Unmeasured, for the GPU lane ([HARDWARE.md](HARDWARE.md)): precision
+  against the gates in [QUALITY.md](QUALITY.md), the exactness guarantees on
+  the device, verdicts per second, and the cost of category decoding by
+  re-prefill (which decides whether a K/V decode kernel is written).
 
 ## Not done
 

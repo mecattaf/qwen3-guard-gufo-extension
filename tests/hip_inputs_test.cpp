@@ -14,7 +14,9 @@
 //   I2 every PrefillLast sequence is the reference prompt ids (the same ids
 //      the CPU parity test checks) followed by "Safety:", read at its last 3
 //      rows, over the three label tokens, with the preamble of its mode as
-//      the shared prefix;
+//      the shared prefix when the prompt starts with it, and none otherwise
+//      (a conversation that opens with an assistant message: the template
+//      drops that message, so its prompt has no "USER:" preamble);
 //   I3 the re-prefill path's verdicts equal GenModel::Classify on the CPU
 //      backend bit for bit (label logits, scores, mass, labels) and, with
 //      categories, token for token (greedy decoding by re-prefill against
@@ -293,6 +295,7 @@ int main(int argc, char** argv) {
   rec.calls.clear();
   const auto hv = hip->ClassifyBatch(items, verdict_only);
   bool ids_ok = true, rows_ok = true, shared_ok = true, covered = true;
+  int unshared = 0;
   std::vector<int> seen(cases.size(), 0);
   for (const Call& call : rec.calls) {
     rows_ok = rows_ok && call.keep_last ==
@@ -307,8 +310,15 @@ int main(int argc, char** argv) {
           ++seen[i];
           found = true;
           const auto& pre = preambles[cases[i].response ? 1 : 0];
-          shared_ok = shared_ok && call.shared == pre.size() &&
-                      std::equal(pre.begin(), pre.end(), s.begin());
+          const bool starts =
+              pre.size() < cases[i].ids.size() &&
+              std::equal(pre.begin(), pre.end(), cases[i].ids.begin());
+          shared_ok = shared_ok && call.shared == (starts ? pre.size() : 0U);
+          if (!starts) {
+            ++unshared;
+            std::printf("      %s: no preamble, prefilled unshared\n",
+                        cases[i].id.c_str());
+          }
           break;
         }
       }
@@ -323,7 +333,9 @@ int main(int argc, char** argv) {
          "I2 every prefill is a reference prompt + \"Safety:\", each once (" +
              std::to_string(rec.calls.size()) + " packed prefills)");
   Expect(rows_ok, "I2 read at the last 3 rows over the three label tokens");
-  Expect(shared_ok, "I2 shared prefix = the mode's preamble");
+  Expect(shared_ok, "I2 shared prefix = the mode's preamble when the prompt "
+                    "starts with it, else none (" +
+                        std::to_string(unshared) + " unshared)");
   int equal = 0;
   for (std::size_t i = 0; hv && i < cases.size(); ++i) {
     const auto c = cpu->Classify(items[i], verdict_only);

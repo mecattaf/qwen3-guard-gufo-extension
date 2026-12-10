@@ -1,0 +1,150 @@
+# All CPU tests of qwen3_guard with both models, compute-host, 2026-12-10, sources of the commit that adds this file.
+# ctest --test-dir $B -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.' --output-on-failure -V
+# under flock ref.lock, systemd-run MemoryMax=12G, nice 10, nix develop checked-profile, runtime-test (no GPU option),
+# env HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= CUDA_VISIBLE_DEVICES=,
+# GUFO_QWEN3_GUARD_GEN_MODEL=/opt/models/weights/gufoext-qwen3guard-gen-0.6b GUFO_QWEN3_GUARD_STREAM_MODEL=/opt/models/weights/gufoext-qwen3guard-stream-0.6b
+# qwen3_guard.hip_gen (labels gpu;hip;gfx1151) is excluded and was not run.
+
+## Summary
+ 1/10 Test #216: qwen3_guard.backbone .............   Passed    0.15 sec
+ 2/10 Test #217: qwen3_guard.prompt ...............   Passed    0.66 sec
+ 3/10 Test #218: qwen3_guard.answer ...............   Passed    0.10 sec
+ 4/10 Test #219: qwen3_guard.probe ................   Passed    0.09 sec
+ 5/10 Test #220: qwen3_guard.gen_parity ...........   Passed  633.83 sec
+ 6/10 Test #221: qwen3_guard.retokenizer ..........   Passed    1.46 sec
+ 7/10 Test #222: qwen3_guard.stream_session .......   Passed    0.15 sec
+ 8/10 Test #223: qwen3_guard.stream_parity ........   Passed  239.69 sec
+ 9/10 Test #224: qwen3_guard.hip_plan .............   Passed    2.12 sec
+10/10 Test #225: qwen3_guard.hip_inputs ...........   Passed  775.00 sec
+The following tests passed:
+100% tests passed out of 10
+Total Test time (real) = 1653.28 sec
+
+## qwen3_guard.gen_parity
+cases 198 | G1 id mismatches 0 | G2 text mismatches 0 (+0 with margin < 0.02) | G3 score diffs > 1e-3: 0 (worst 3.47e-06; worst logit diff 3.24e-05) | G4 parse mismatches 0 | G5 exactness failures 0
+
+## qwen3_guard.hip_plan
+PASS  row pitches are the donor's (k + 64; residual 1024 + 32)
+PASS  kernel shape constants are Qwen3-0.6B's
+PASS  the planner's test config is the shape the engine accepts
+PASS  tied, no lm_head.weight: the embedding
+PASS  tied with a stored lm_head.weight: the embedding, as transformers ties it (the CPU backend's default)
+PASS  tied, stored head preferred: lm_head.weight
+PASS  untied: lm_head.weight
+PASS  untied without lm_head.weight: refused
+PASS  one copy per tensor: embed, norm, [head], 11 per layer (tied)
+PASS  buffers are distinct (tied)
+PASS  byte count is the buffers' sum (tied)
+PASS  device weight bytes 1236140032 (tied)
+PASS  every copy fits its buffer, cols <= pitch (tied)
+PASS  copies into one buffer do not overlap (tied)
+PASS  rows x cols equals the stored shape (tied)
+PASS  q, k, v stacked at rows 0, 2048, 3072, pitch 1088 (tied)
+PASS  gate then up at rows 0 and 3072, pitch 1088 (tied)
+PASS  o pitch 2112, down pitch 3136 (tied)
+PASS  embedding packed, final norm, lm_head only when used (tied)
+PASS  one copy per tensor: embed, norm, [head], 11 per layer (lm_head.weight)
+PASS  buffers are distinct (lm_head.weight)
+PASS  byte count is the buffers' sum (lm_head.weight)
+PASS  device weight bytes 1547304960 (lm_head.weight)
+PASS  every copy fits its buffer, cols <= pitch (lm_head.weight)
+PASS  copies into one buffer do not overlap (lm_head.weight)
+PASS  rows x cols equals the stored shape (lm_head.weight)
+PASS  q, k, v stacked at rows 0, 2048, 3072, pitch 1088 (lm_head.weight)
+PASS  gate then up at rows 0 and 3072, pitch 1088 (lm_head.weight)
+PASS  o pitch 2112, down pitch 3136 (lm_head.weight)
+PASS  embedding packed, final norm, lm_head only when used (lm_head.weight)
+PASS  boundary: the longest matching prefix
+PASS  boundary: a shorter prefix matches
+PASS  boundary: none for a shorter sequence
+PASS  boundary: none when it starts elsewhere
+PASS  boundary: equal to the whole sequence (the caller only shares a prefix shorter than the sequence)
+PASS  slots: aligned(len) without a boundary
+PASS  slots: aligned(boundary) + aligned(len) when the boundary splits
+PASS  slots: aligned(len) with a shared prefix
+PASS  slots: a boundary equal to the length does not split
+PASS  slots: three kept rows of a 33-token sequence own 128 trimmed slots
+PASS  slots: guard shape (300 tokens, preamble 267 shared, 3 kept rows)
+PASS  micro-batches: consecutive, cover all, 3 x 300 tokens within 1000
+PASS  micro-batches: a sequence over the token budget runs alone
+PASS  micro-batches: the shared prefix is counted once
+PASS  micro-batches: the slot budget splits as the donor's
+PASS  micro-batches: none for no sequences
+PASS  one sequence, no boundary: packed rows and kept rows
+PASS  one sequence, no boundary: full layers, every row a query over its own keys
+PASS  one sequence, no boundary: trimmed last layer, one query per kept row
+PASS  one sequence, no boundary: split at each canonical boundary
+PASS  one sequence, no boundary: activation counts (1699184 bytes)
+PASS  guard prompt mode: packed rows and kept rows
+PASS  guard prompt mode: full layers, every row a query over its own keys
+PASS  guard prompt mode: trimmed last layer, one query per kept row
+PASS  guard prompt mode: split at each canonical boundary
+PASS  guard prompt mode: activation counts (36745524 bytes)
+PASS  guard shared preamble: packed rows and kept rows
+PASS  guard shared preamble: full layers, every row a query over its own keys
+PASS  guard shared preamble: trimmed last layer, one query per kept row
+PASS  guard shared preamble: the shared prefix is one attention sequence
+PASS  guard shared preamble: activation counts (23168444 bytes)
+PASS  mixed boundaries: packed rows and kept rows
+PASS  mixed boundaries: full layers, every row a query over its own keys
+PASS  mixed boundaries: trimmed last layer, one query per kept row
+PASS  mixed boundaries: split at each canonical boundary
+PASS  mixed boundaries: activation counts (29160740 bytes)
+PASS  decode step (one kept row, shared): packed rows and kept rows
+PASS  decode step (one kept row, shared): full layers, every row a query over its own keys
+PASS  decode step (one kept row, shared): trimmed last layer, one query per kept row
+PASS  decode step (one kept row, shared): the shared prefix is one attention sequence
+PASS  decode step (one kept row, shared): activation counts (13979288 bytes)
+PASS  kept rows straddle the boundary: packed rows and kept rows
+PASS  kept rows straddle the boundary: full layers, every row a query over its own keys
+PASS  kept rows straddle the boundary: trimmed last layer, one query per kept row
+PASS  kept rows straddle the boundary: split at each canonical boundary
+PASS  kept rows straddle the boundary: activation counts (4589240 bytes)
+PASS  layout: a shared prefix must leave keep_last own rows
+PASS  layout: a shared prefix must be the sequence's boundary
+PASS  layout: a sequence shorter than keep_last is refused
+PASS  layout: no trimmed plan when trim is off
+PASS  shared prefix: valid
+PASS  shared prefix: too few own rows for keep_last
+PASS  shared prefix: refused when a boundary differs
+PASS  shared prefix: refused when the tokens differ
+device estimate: weights 1.151 GiB, activations 2.150 GiB for 48900 rows (163 sequences of 300 tokens, 3 kept rows each)
+PASS  device estimate under 6 GiB at the default token budget
+PASS  the checkpoint is the Qwen3-0.6B body
+PASS  lm_head.weight is stored separately, [151936, 1024]
+PASS  every planned tensor exists with the planned shape (310/310, tied)
+PASS  tensors the plan leaves out: 1 (lm_head.weight, tied)
+PASS  norm tensors read as BF16 at the planned shapes
+PASS  every planned tensor exists with the planned shape (311/311, lm_head preferred)
+PASS  tensors the plan leaves out: 0 (none)
+PASS  norm tensors read as BF16 at the planned shapes
+checkpoint: 311 tensors
+OK: 0 failure(s)
+
+## qwen3_guard.hip_inputs
+cases: 48 (20 response-mode in the fixture), 6 decoded
+cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
+recording stand-in for hip over: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; re-prefill path (preambles shared per packed prefill)
+PASS  I1 the hip factory is called once, for the hip backend
+PASS  I1 readout ids are the label tokens (22291, 73067, 2093 in the reference)
+PASS  I1 "Safety:" ids equal the reference's
+PASS  I1 boundary prefixes are both modes' preambles (201 and 267 tokens)
+PASS  I1 output head loaded; hip takes the re-prefill path, cpu does not
+      tpl-assistant-only: no preamble, prefilled unshared
+PASS  I2 one verdict per conversation
+PASS  I2 every prefill is a reference prompt + "Safety:", each once (3 packed prefills)
+PASS  I2 read at the last 3 rows over the three label tokens
+PASS  I2 shared prefix = the mode's preamble when the prompt starts with it, else none (1 unshared)
+PASS  I3 verdicts equal Classify on cpu bit for bit (48/48)
+PASS  I3 the batch reversed gives the same bits
+PASS  I3 decoded answers equal incremental decoding token for token (6/6, 17 re-prefill steps)
+PASS  I3 a decode step reads one row per sequence
+PASS  I4 no hip in the build: cpu
+PASS  I4 hip built, no device: cpu
+PASS  I4 hip built and a device: hip
+PASS  I4 an explicit --guard-backend wins and probes no device
+PASS  I4 the Gen runner loads through the hip factory when a device is reported
+PASS  I4 a request is answered
+PASS  I4 device loss is a failure that names it: the GPU was lost: simulated device loss; restart the service
+PASS  I4 later requests are refused without touching the backbone: the GPU was lost after an earlier error; restart the service
+OK: 0 failure(s)

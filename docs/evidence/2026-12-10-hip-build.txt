@@ -1,0 +1,38 @@
+# HIP Gen backend: compile evidence, compute-host, 2026-12-10
+# In-tree build (gufo v0.41.0 06aea4c2, checked profile, intree.sh build, -j16, 12 GiB cap), first build of commit 2835fe4's sources
+intree.sh: build status=0 in 77 s
+intree.sh: cgroup /user.slice/app.slice/run-p2022300-i23013723.scope memory.peak=5161480192 bytes
+# Targets of this extension linked:
+Linking CXX executable extensions/build/qwen3_guard/build/qwen3_guard_backbone_test
+Linking CXX executable extensions/build/qwen3_guard/build/qwen3_guard_hip_plan_test
+Linking CXX static library extensions/build/qwen3_guard/build/libgufo_qwen3_guard_backbone.a
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_answer_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_gen_parity_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_hip_gen_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_hip_inputs_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_probe_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_prompt_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_retokenizer_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_stream_parity_test
+Linking HIP executable extensions/build/qwen3_guard/build/qwen3_guard_stream_session_test
+Linking HIP static library extensions/build/qwen3_guard/build/libgufo_qwen3_guard.a
+Linking HIP static library extensions/build/qwen3_guard/build/libgufo_qwen3_guard_hip.a
+Linking HIP static library extensions/build/qwen3_guard/build/libgufo_qwen3_guard_providers.a
+Linking HIP static library extensions/build/qwen3_guard/build/libgufo_qwen3_guard_runtime.a
+# Compiler warnings in this repository's files (all in unchanged donor device code):
+      1 ld.lld: warning: qwen3-guard-gufo-extension/src/backbone/hip/rr_gemm.hpp:176:5: loop not unrolled: the optimizer was unable to perform the requested transformation; the transformation might be disabled or specified as part of an unsupported transformation ordering
+      2 src/backbone/hip/rr_attn.hpp:113:74: warning: unused parameter 'ntiles' [-Wunused-parameter]
+      2 src/backbone/hip/rr_attn.hpp:182:21: warning: compound literals are a C99-specific feature [-Wc99-extensions]
+      2 src/backbone/hip/rr_attn.hpp:195:15: warning: compound literals are a C99-specific feature [-Wc99-extensions]
+      8 src/backbone/hip/rr_attn.hpp:224:35: warning: comparison of integers of different signs: 'uint32_t' (aka 'unsigned int') and 'int' [-Wsign-compare]
+      2 src/backbone/hip/rr_attn.hpp:291:23: warning: compound literals are a C99-specific feature [-Wc99-extensions]
+      1 src/backbone/hip/rr_gemm.hpp:176:5: warning: loop not unrolled: the optimizer was unable to perform the requested transformation; the transformation might be disabled or specified as part of an unsupported transformation ordering [-Wpass-failed=transform-warning]
+# Offload bundles in kernels.hip.o (clang-offload-bundler --list):
+host-x86_64-unknown-linux-gnu-
+hip-amdgcn-amd-amdhsa--gfx1151
+# Test executables that link libgufo_qwen3_guard_hip.a (build.ninja): only qwen3_guard_hip_gen_test
+# gufo extension install (gufo 0.41.0 SDK, empty store and HOME), output lines as printed:
+[37/38] Linking HIP shared module extension-modules/gufo-ext-qwen3_guard.so
+Installed qwen3_guard 0.1.0 (/var/tmp/extension-tests/qwen3-guard-gufo-extension, sha256 dc124223a016)
+# (the same 9 donor warnings; "has not been validated by the Gufo maintainers" notice)
+# installed module: .hip_fatbin section 0x364f1 bytes; HeadRows symbols present

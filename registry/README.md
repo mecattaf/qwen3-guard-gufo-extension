@@ -23,10 +23,11 @@ Readiness against the registry's review list, as of 2026-12-10:
 | Item | State |
 |---|---|
 | Source licence (MIT), model licences (Apache-2.0, weights not bundled, installed with `gufo model install` from the pinned official repositories) | written |
-| Public surface only: `<gufo/ext/...>` headers and `gufo_ext_runtime`; one experimental interface (`gufo::qwen_family` tokenizer), declared in README | written |
+| Public surface only: `<gufo/ext/...>` headers, `gufo_ext_runtime` and, for the GPU backend, `gufo_ext_hip`; one experimental interface (`gufo::qwen_family` tokenizer), declared in README | written |
 | No downloads, process launching or environment reads in `src/`; tests read model paths from `GUFO_QWEN3_GUARD_*_MODEL` | written |
 | `models.lock.json` in gufo's lock format; `tools/models/lock.py`'s offline check passes | measured |
 | `gufo extension install` from a local checkout into an empty store | compiled (docs/STATUS.md) |
 | Install by URL at a release commit, digest from a clean clone | not done |
-| GPU (HIP) Gen backend, NPU Stream backend | not written yet |
+| GPU (HIP) Gen backend | written and compiled for gfx1151, never run (docs/HARDWARE.md) |
+| NPU Stream backend | not written yet |
 | `gufo decide` / `gufo serve decision` run with the module | not run |

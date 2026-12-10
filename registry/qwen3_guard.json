@@ -17,7 +17,7 @@
       ],
       "revision": "FILL-AT-RELEASE-40-hex-commit",
       "digest": "sha256:FILL-AT-RELEASE-from-a-clean-clone",
-      "notes": "DRAFT, not submitted. First release. qwen3guard-gen-0.6b and qwen3guard-stream-0.6b on the CPU backend (FP32 on the official BF16 safetensors, installed with gufo model install). GPU (HIP) and NPU backends are not written yet. Tested on Linux (AMD Strix Halo CPU) only."
+      "notes": "DRAFT, not submitted. First release. qwen3guard-gen-0.6b and qwen3guard-stream-0.6b on the CPU backend (FP32 on the official BF16 safetensors, installed with gufo model install). A GPU (HIP, gfx1151) backend for Gen is compiled but has never run; the NPU backend is not written yet. Tested on Linux (AMD Strix Halo CPU) only."
     }
   ]
 }
