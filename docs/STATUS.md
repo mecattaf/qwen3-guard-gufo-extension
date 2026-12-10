@@ -15,7 +15,7 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 | Item | State | Evidence |
 |---|---|---|
 | In-tree build against gufo v0.41.0 (06aea4c2): 7 libraries (with `gufo_qwen3_guard_hip`, `gufo_qwen3_guard_npu`, the test-only `gufo_qwen3_guard_npu_emulation` and `gufo_qwen3_guard_providers`), 16 tests | compiled | `intree.sh build`, status 0 (incremental 19 s after the NPU backend; earlier cold build 77 s, peak 5.2 GB); HIP for gfx1151 (`.hip_fatbin` bundle `hip-amdgcn-amd-amdhsa--gfx1151`); the only warnings are 9 in unchanged donor device code (`rr_attn.hpp`, `rr_gemm.hpp`: compound literals, sign compare, an unused parameter, a loop not unrolled) |
-| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | with the HIP and NPU backends: `Installed qwen3_guard 0.1.0 (..., sha256 ba25e87e53c3)`, module SHA-256 `be2d30e4...732b7`; the module holds the gfx1151 `.hip_fatbin`; warnings only on the unchanged donor lines. (HIP backend only: sha256 dc124223a016. Before it: sha256 2adca63eca95 at eb1b244, no warnings.) |
+| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | the clean tree of 6de0bd31 (the revision the registry entry names): `Installed qwen3_guard 0.1.0 (..., sha256 51981832ad94)`, 36 s, equal to the registry digest; module SHA-256 `b3eee90d...ab5ba9`; its 17 `gufo::npu` imports are all exported by gufo 0.41.0's executable; warnings only on 9 unchanged donor lines ([evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)). Earlier, from the worktree with the same code: sha256 ba25e87e53c3, module `be2d30e4...732b7`; the module holds the gfx1151 `.hip_fatbin`. (HIP backend only: sha256 dc124223a016. Before it: sha256 2adca63eca95 at eb1b244, no warnings.) |
 | `models.lock.json` in gufo's lock format | measured | gufo's `tools/models/lock.py` offline check: no problems (the earlier layout stopped `cmake` configure) |
 | Backbone interface (cpu; hip and npu through the provider's factories; a backend without a factory reports "not part of this build") | cpu-tested | `qwen3_guard.backbone`, `qwen3_guard.npu_runner` |
 | Gen prompt: text and token ids | cpu-tested | `qwen3_guard.prompt` with the model |
@@ -39,9 +39,12 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 | `gufo decide` with the installed module, `qwen3guard-stream`, no GPU or NPU visible | cpu-tested | gufo 0.41.0 with the SDK-installed module in an empty store, inside `runtime-test` (no `/dev/accel`, `/dev/dri` or `/dev/kfd`): a `classify` request answers on the CPU (exit 0, 824 ms); `--npu` and `--guard-backend npu` exit 1 with "Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU"; `--guard-backend hip` exits 1 with Stream's refusal. Log: [evidence/2026-12-10-gufo-decide-stream.txt](evidence/2026-12-10-gufo-decide-stream.txt) |
 | `gufo serve decision`, and `gufo decide` with Gen | not run | the tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
-| Registry entry | written (draft, not submitted) | [registry/](../registry/README.md) |
+| Registry entry | written (draft, not submitted); measured against the registry's tools | [registry/](../registry/README.md): names 6de0bd31 and its clean-fetch digest `sha256:51981832...dfeb99e`; `registry.py index`, `check` and `verify qwen3_guard` pass in a scratch copy of the registry at c9fd7c57; self-review [REVIEW.md](../registry/REVIEW.md); manifest, lock file and built targets cross-checked ([evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)) |
 
-Logs: [evidence/2026-12-10-ctest-cpu-npu.txt](evidence/2026-12-10-ctest-cpu-npu.txt)
+Logs: [evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)
+(digest, registry tools, SDK install of the named revision, manifest and
+lock checks),
+[evidence/2026-12-10-ctest-cpu-npu.txt](evidence/2026-12-10-ctest-cpu-npu.txt)
 (the 13 CPU tests other than `gen_parity`, with both models, after the NPU backend,
 1445 s: all pass, `npu_emulation` passes gate 4 on the default formats),
 [evidence/2026-12-10-ctest-cpu-npu-gen.txt](evidence/2026-12-10-ctest-cpu-npu-gen.txt)
@@ -360,5 +363,6 @@ numbers).
 - Stream accuracy on labelled data (Qwen3GuardTest, CC-BY-NC, pinned, not
   run): parity says the CPU path computes what the model computes, not how
   often the model is right.
-- Install by URL at a release commit and the registry digest from a clean
-  clone (registry/README.md).
+- Install by URL at a release commit (the repository is private; the
+  digest from a clean fetch is recorded, registry/README.md), the tag and
+  the registry PR.

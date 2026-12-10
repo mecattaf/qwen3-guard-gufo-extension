@@ -64,5 +64,7 @@ ran), **not done**.
 - No install by URL into an empty store at the release commit.
 - `gufo decide` and `gufo serve decision` with the installed module: see
   `docs/STATUS.md` for what ran.
-- No registry PR. The registry's own `check` and `verify` in a scratch copy
-  of the registry: pending until the entry names a revision (`README.md`).
+- No registry PR. `qwen3_guard.json` passes the registry's own `index`,
+  `check` and `verify` in a scratch copy of the registry at c9fd7c57, and
+  `gufo extension install` of the named revision records the entry's digest
+  (measured: `README.md`, `docs/evidence/2026-12-10-registry-readiness.txt`).
