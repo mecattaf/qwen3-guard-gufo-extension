@@ -17,7 +17,7 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 | Item | State | Evidence |
 |---|---|---|
 | In-tree build against gufo v0.41.0 (06aea4c2): 7 libraries (with `gufo_qwen3_guard_hip`, `gufo_qwen3_guard_npu`, the test-only `gufo_qwen3_guard_npu_emulation` and `gufo_qwen3_guard_providers`), 16 tests | compiled | `intree.sh build`, status 0 (incremental 19 s after the NPU backend; earlier cold build 77 s, peak 5.2 GB); HIP for gfx1151 (`.hip_fatbin` bundle `hip-amdgcn-amd-amdhsa--gfx1151`); the only warnings are 9 in unchanged donor device code (`rr_attn.hpp`, `rr_gemm.hpp`: compound literals, sign compare, an unused parameter, a loop not unrolled) |
-| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | the clean tree of 6de0bd31 (the revision the registry entry names): `Installed qwen3_guard 0.1.0 (..., sha256 51981832ad94)`, 36 s, equal to the registry digest; module SHA-256 `b3eee90d...ab5ba9`; its 17 `gufo::npu` imports are all exported by gufo 0.41.0's executable; warnings only on 9 unchanged donor lines ([evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)). Earlier, from the worktree with the same code: sha256 ba25e87e53c3, module `be2d30e4...732b7`; the module holds the gfx1151 `.hip_fatbin`. (HIP backend only: sha256 dc124223a016. Before it: sha256 2adca63eca95 at eb1b244, no warnings.) |
+| `gufo extension install` with gufo 0.41.0's SDK into an empty store | compiled | the clean tree of 6de0bd31 (the revision the registry entry named until the fix pass; not rerun for 329b0a3): `Installed qwen3_guard 0.1.0 (..., sha256 51981832ad94)`, 36 s, equal to the registry digest; module SHA-256 `b3eee90d...ab5ba9`; its 17 `gufo::npu` imports are all exported by gufo 0.41.0's executable; warnings only on 9 unchanged donor lines ([evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)). Earlier, from the worktree with the same code: sha256 ba25e87e53c3, module `be2d30e4...732b7`; the module holds the gfx1151 `.hip_fatbin`. (HIP backend only: sha256 dc124223a016. Before it: sha256 2adca63eca95 at eb1b244, no warnings.) |
 | `models.lock.json` in gufo's lock format | measured | gufo's `tools/models/lock.py` offline check: no problems (the earlier layout stopped `cmake` configure) |
 | Backbone interface (cpu; hip and npu through the provider's factories; a backend without a factory reports "not part of this build") | cpu-tested | `qwen3_guard.backbone`, `qwen3_guard.npu_runner` |
 | Gen prompt: text and token ids | cpu-tested | `qwen3_guard.prompt` with the model |
@@ -41,9 +41,16 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 | `gufo decide` with the installed module, `qwen3guard-stream`, no GPU or NPU visible | cpu-tested | gufo 0.41.0 with the SDK-installed module in an empty store, inside `runtime-test` (no `/dev/accel`, `/dev/dri` or `/dev/kfd`): a `classify` request answers on the CPU (exit 0, 824 ms); `--npu` and `--guard-backend npu` exit 1 with "Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU"; `--guard-backend hip` exits 1 with Stream's refusal. Log: [evidence/2026-12-10-gufo-decide-stream.txt](evidence/2026-12-10-gufo-decide-stream.txt) |
 | `gufo serve decision`, and `gufo decide` with Gen | not run | the tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
-| Registry entry | written (draft, not submitted); measured against the registry's tools | [registry/](../registry/README.md): names 6de0bd31 and its clean-fetch digest `sha256:51981832...dfeb99e`; `registry.py index`, `check` and `verify qwen3_guard` pass in a scratch copy of the registry at c9fd7c57; self-review [REVIEW.md](../registry/REVIEW.md); manifest, lock file and built targets cross-checked ([evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)) |
+| Registry entry | written (draft, not submitted); measured against the registry's tools | [registry/](../registry/README.md): names 329b0a3 (the fix pass) and its clean-fetch digest `sha256:364cffd6...bde84137e`, with the four catalogue fields of rule #71; `validate()`, `registry.py index`, `check` and `verify qwen3_guard` pass in a scratch copy of the registry at 8790aee ([evidence/2026-12-11-registry-8790aee.txt](evidence/2026-12-11-registry-8790aee.txt)); licence field open (the owner's decision, [REVIEW.md](../registry/REVIEW.md)); the SDK install's digest equalled the entry's for the previous revision 6de0bd31, not rerun for 329b0a3; manifest, lock file and built targets cross-checked ([evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)) |
 
-Logs: [evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)
+Logs: [evidence/2026-12-11-ctest-cpu.txt](evidence/2026-12-11-ctest-cpu.txt)
+(the 14 CPU tests with both models at 329b0a3's sources, 1141 s: all
+pass), [evidence/2026-12-11-npu-emulation.txt](evidence/2026-12-11-npu-emulation.txt)
+and [.json](evidence/2026-12-11-npu-emulation.json) (the four formats, with
+the two long user turns),
+[evidence/2026-12-11-registry-8790aee.txt](evidence/2026-12-11-registry-8790aee.txt)
+(digest of 329b0a3 and the registry's checks at 8790aee),
+[evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)
 (digest, registry tools, SDK install of the named revision, manifest and
 lock checks),
 [evidence/2026-12-10-ctest-cpu-npu.txt](evidence/2026-12-10-ctest-cpu-npu.txt)
@@ -98,8 +105,11 @@ Runs for this pass (2026-12-11, the build host under `runtime-test`
 without device options, HIP/ROCR/CUDA visibility empty, 12 GiB cap, the
 build and ref locks): an in-tree build of every target, HIP included
 (status 0, no warning in this repository's sources); the CPU suite with
-both models (queued behind another job when this was written; its
-result is recorded in the follow-up commit);
+both models (`-L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.'`: 14 of 14
+passed in 1141 s, `gen_parity` 306 s, `hip_inputs` 551 s, `stream_parity`
+158 s, `npu_emulation` 123 s;
+[evidence/2026-12-11-ctest-cpu.txt](evidence/2026-12-11-ctest-cpu.txt),
+run on 329b0a3's sources and recorded in the commit after it);
 `qwen3_guard_npu_emulation_test --config all` (QUALITY.md, [evidence/2026-12-11-npu-emulation.txt](evidence/2026-12-11-npu-emulation.txt)).
 Not rerun: the SDK install, `gufo decide`, the transformers references.
 

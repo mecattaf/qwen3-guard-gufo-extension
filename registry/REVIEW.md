@@ -50,7 +50,7 @@ ran), **not done**.
 |---|---|---|
 | Providers | `qwen3guard-gen` and `qwen3guard-stream`, capability `decision`, both registered by `gufo_qwen3_guard_providers` (`src/provider.cpp`) | read |
 | Keys and probes | `safetensors:qwen3_guard_gen`, `safetensors:qwen3_guard_stream`; `src/probe.cpp` (cpu-tested, `qwen3_guard.probe`) | read; cpu-tested |
-| Model ids | `qwen3guard-gen-0.6b`, `qwen3guard-stream-0.6b`; no registry entry is named `qwen3_guard` and the strings `qwen3guard`/`qwen3_guard` appear nowhere in the registry's `index.json` (the index lists entries, not model ids, so another extension's manifest was not checked) | grep of the registry's `index.json` (staged at c9fd7c57) |
+| Model ids | `qwen3guard-gen-0.6b`, `qwen3guard-stream-0.6b`; no registry entry is named `qwen3_guard` and the strings `qwen3guard`/`qwen3_guard` appear nowhere in the registry's `index.json` (the index lists entries, not model ids, so another extension's manifest was not checked) | grep of the registry's `index.json` (staged at c9fd7c57), and on 2026-12-11 of the 27 entry files at 8790aee: none matches |
 | Options | `--guard-backend`, `--guard-threads`, `--npu`, five `--guard-stream-*`; each parsed in `src/options.cpp` for the providers the manifest lists | read; cpu-tested (`qwen3_guard.npu_runner` parses `--npu` and `--guard-backend`) |
 | Targets | 7 libraries and 16 test executables in `extension.json`, the same names and `requires` as `extension.cmake` (hip only with `hip`, tests with `testing`) | read; compiled |
 | Tests and labels | 16 ctest names in `extension.json`; label `qwen3_guard`; GPU and NPU tests labelled `gpu`/`npu` and skip with 77 | read |
@@ -109,7 +109,10 @@ CC-BY-2.0) stay under `tests/`, outside `production_paths`, credited in
 - No install by URL into an empty store at the release commit.
 - `gufo decide` and `gufo serve decision` with the installed module: see
   `docs/STATUS.md` for what ran.
-- No registry PR. `qwen3_guard.json` passes the registry's own `index`,
-  `check` and `verify` in a scratch copy of the registry at c9fd7c57, and
-  `gufo extension install` of the named revision records the entry's digest
-  (measured: `README.md`, `docs/evidence/2026-12-10-registry-readiness.txt`).
+- No registry PR. `qwen3_guard.json` (naming 329b0a3) passes the
+  registry's own `validate`, `index`, `check` and `verify` in a scratch copy
+  of the registry at 8790aee (measured:
+  `docs/evidence/2026-12-11-registry-8790aee.txt`). `gufo extension
+  install` recorded the entry's digest for the previous revision, 6de0bd31
+  (measured: `docs/evidence/2026-12-10-registry-readiness.txt`); not rerun
+  for 329b0a3.

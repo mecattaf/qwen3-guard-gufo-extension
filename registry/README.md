@@ -22,22 +22,26 @@ catalogue compares builds by what they compute with.
 Measured on 2026-12-11 with the registry's own code at `8790aee`
 (extracted with `git archive`, no clone changed): `validate()` reports no
 error or warning for this entry, `drafting_error()` none against
-`extension.json`, and `tools/registry.py index` then `check` pass with the
+`extension.json`, `tools/registry.py index` then `check` pass with the
 registry's 27 entries plus this one ("PASS: 28 extension entries and
-index.json").
+index.json"), and `verify qwen3_guard` passes at the named revision
+([evidence](../docs/evidence/2026-12-11-registry-8790aee.txt)).
 
 `revision` names the last commit before the one that records it (this
 directory is part of the tree, so a commit can never hold its own digest),
 and `digest` is that commit's digest: computed with the registry's
-`tools/registry.py digest` (gufo-org/gufo-extension at c9fd7c57) on a clean
+`tools/registry.py digest` (gufo-org/gufo-extension at 8790aee) on a clean
 fetch of the revision (`git init`, `fetch --depth 1`, as the registry's
-`verify` does). The entry names 6de0bd31 with digest
-`sha256:51981832...dfeb99e`. In a scratch copy of the registry at c9fd7c57
-(its 26 entries plus this one), `registry.py index`, `check` and
-`verify qwen3_guard` pass, and `gufo extension install` of the same tree
-records the same digest (measured, 2026-12-10;
-[evidence](../docs/evidence/2026-12-10-registry-readiness.txt); the private
-source was fetched with the maintainer's credentials). At release:
+`verify` does). The entry names 329b0a3 (the fix pass of 2026-12-11) with
+digest `sha256:364cffd6...bde84137e`; `verify qwen3_guard` at 8790aee
+fetches it and finds that digest (measured, 2026-12-11,
+[evidence](../docs/evidence/2026-12-11-registry-8790aee.txt); the private
+source was fetched with the maintainer's read credentials). `gufo
+extension install` of 329b0a3 was not run: the check that the SDK install
+records the registry digest was made on the previous revision, 6de0bd31
+(`sha256:51981832...dfeb99e`, equal in the install and in the registry
+copy at c9fd7c57, measured 2026-12-10,
+[evidence](../docs/evidence/2026-12-10-registry-readiness.txt)). At release:
 
 1. Pick the release commit on `main` (or keep the one named), recompute
    `digest` the same way and put both in the entry; tag `v0.1.0` there.
@@ -63,7 +67,8 @@ catalogue fields and the licence row: 2026-12-11):
 | No downloads, process launching or environment reads in `src/`; tests read model paths from `GUFO_QWEN3_GUARD_*_MODEL` | grep (REVIEW.md) |
 | `models.lock.json` in gufo's lock format; `tools/models/lock.py`'s offline check passes; its 18 files' SHA-256, sizes and revisions equal the library-fetch acquisition manifests | measured |
 | `gufo extension install` from a local checkout into an empty store | compiled (docs/STATUS.md) |
-| Digest of a clean fetch of the named revision; `registry.py check` and `verify`; the same digest from `gufo extension install` | measured (scratch registry copy, [evidence](../docs/evidence/2026-12-10-registry-readiness.txt)) |
+| Digest of a clean fetch of the named revision; `registry.py check` and `verify` | measured at 329b0a3 with the registry's code at 8790aee ([evidence](../docs/evidence/2026-12-11-registry-8790aee.txt)) |
+| The same digest from `gufo extension install` | measured for the previous revision 6de0bd31 ([evidence](../docs/evidence/2026-12-10-registry-readiness.txt)); not rerun for 329b0a3 |
 | Install by URL at a release commit | not done (the repository is private) |
 | GPU (HIP) Gen backend | written and compiled for gfx1151, never run (docs/HARDWARE.md) |
 | NPU Stream backend | written and compiled, never run on an NPU; number formats emulated on the CPU, emulated (format-level), not device (docs/QUALITY.md) |

@@ -22,8 +22,8 @@
       "platforms": [
         "linux"
       ],
-      "revision": "6de0bd316099ef014e778f46165ef93eb2b1f222",
-      "digest": "sha256:51981832ad9442198424ba9744d69c2d04008d599969090f007258bbfdfeb99e",
+      "revision": "329b0a3aa523bd4f72148bdc579d1e476f671b38",
+      "digest": "sha256:364cffd67e01b5a665e52b58211c9bc70512c997f2980640cd7da88bde84137e",
       "notes": "DRAFT, not submitted. First release. qwen3guard-gen-0.6b and qwen3guard-stream-0.6b on the CPU backend (FP32 on the official BF16 safetensors, installed with gufo model install). A GPU (HIP, gfx1151) backend for Gen and an XDNA NPU backend for Stream (--npu; gufo's Q8Gemm program) are compiled but have never run on their devices; the NPU backend's number formats were checked in a CPU emulation only. Tested on Linux (AMD Strix Halo CPU) only."
     }
   ]
