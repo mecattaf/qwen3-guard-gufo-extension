@@ -332,6 +332,7 @@
     "include": [
       "src/**/*.cpp",
       "src/**/*.hpp",
+      "src/**/*.hip",
       "extension.*",
       "models.lock.json"
     ],

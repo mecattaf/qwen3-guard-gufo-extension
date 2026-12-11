@@ -3,7 +3,7 @@
 | What | Upstream | Revision | Files used | How |
 |---|---|---|---|---|
 | gufo | gufo-org/gufo | 06aea4c2a05a199eb053e10a14ec6ee4b858673f (v0.41.0) | `src/models/qwen3_reranker/{config,engine,probe,prompt}.cpp` | adapted (see file headers) |
-| gufo (GPU backend) | gufo-org/gufo | 06aea4c2a05a199eb053e10a14ec6ee4b858673f (v0.41.0) | `src/models/qwen3_reranker/` engine, kernels and attention planner | copied with the smallest changes into `src/backbone/hip/`; per file below |
+| gufo (GPU backend) | gufo-org/gufo | 06aea4c2a05a199eb053e10a14ec6ee4b858673f (v0.41.0) | `src/models/qwen3_reranker/` engine, kernels and attention planner | adapted into `src/backbone/hip/`: device code with few changes, the engine and host planning with more; per file below |
 | gufo extension API | gufo-org/gufo | 06aea4c2 | `<gufo/ext/...>` public headers (the GPU backend adds `<gufo/ext/safetensors.hpp>` and the `gufo_ext_hip` target); experimental `gufo::qwen_family` tokenizer | linked |
 | LFM3 extension | gufo-org/lfm3-gufo-extension | 53d92491ea26dc0af8f79fe2e661fca1925bf634 | `npu/host_ops.hpp` | pattern |
 | LFM3 extension (NPU backend) | gufo-org/lfm3-gufo-extension | cd7b8514bfced4d125a32dc990d6e0df71eaa9da (v0.7.0, the registry-reviewed revision; its `npu/` equals 53d92491's) | `npu/` backbone, dense products, engine, runtime | adapted into `src/backbone/npu/`; per file below |

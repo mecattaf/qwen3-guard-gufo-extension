@@ -10,7 +10,9 @@
 //   - dispatches per Stream push (forwards of 1 to 16 rows) and per user turn
 //     (bands of 512 and 128 rows), program switches between the formats;
 //   - K/V bytes per stream at the default limits and the pinned host memory
-//     of each format choice.
+//     of each format choice;
+//   - the headline numbers the docs quote (arena bytes, jobs and dispatches
+//     per push and per user turn, pinned bytes), asserted exactly.
 // --out PATH writes the numbers as JSON (docs/QUALITY.md quotes them).
 // Test code only: it reads that environment variable.
 #include <cstdint>
@@ -220,6 +222,11 @@ int main(int argc, char** argv) {
   Expect(a_bfp <= plan::kBfpMaxArenaBytes, "the bfp16 copy fits BfpGemm's 2 GiB arena");
   Expect(a_q8x2 > 2 * a_q8x1 - a_q8x1 / 8 && a_q8x2 < 2 * a_q8x1 + a_q8x1 / 8,
          "two planes take about twice one plane");
+  // The headline numbers docs/DESIGN.md "NPU plan" quotes, exactly, so a
+  // change to plan.cpp's restatement of gufo's layout rules shows here.
+  Expect(a_q8x2 == 935854080 && a_q8x1 == 467927040 && a_bfp == 495452160,
+         "arenas: q8x2 935,854,080 B (892.5 MiB), q8x1 467,927,040 B (446.25 MiB), "
+         "bfp16 495,452,160 B (472.5 MiB)");
 
   // ---- dispatches ----------------------------------------------------------------
   // A push: forwards of 1..16 rows, every row kept (all reply rows are
@@ -258,15 +265,40 @@ int main(int argc, char** argv) {
     Expect(f16.total.weight_bytes == 2 * f8.total.weight_bytes &&
                f8.total.weight_bytes == a_q8x2,
            "q8x2: 1-8 rows stream the 28-layer arena once, 9-16 rows twice");
+    Expect(f8.total.jobs == 112 && f16.total.jobs == 224,
+           "q8x2: 112 jobs for 1-8 rows, 224 for 9-16 (8 rows per job)");
+    const auto q9 = plan::Forward(cfg, npu::NpuFormat::kQ8x1, 9, 9, &st);
+    Expect(q9.total.dispatches == 112 && q9.total.jobs == 168 &&
+               q9.total.weight_bytes == 623902720,
+           "q8x1, 9 rows: 112 dispatches, 168 jobs, 623,902,720 B streamed");
   }
 
   json::Value users = json::Value::array();
   std::printf("      user rows  format  band  dispatches jobs  tiles  switches\n");
+  // Expected dispatches (and q8x2 jobs) of a user turn, as DESIGN.md and
+  // HARDWARE.md quote them: rows, q8x2 dispatches, q8x2 jobs, q8x1, bfp16.
+  struct UserWant {
+    int rows, q8x2, q8x2_jobs, q8x1, bfp16;
+  };
+  const UserWant kUserWant[] = {{17, 112, 330, 112, 112},   {64, 112, 875, 112, 112},
+                                {128, 112, 1747, 112, 112}, {256, 139, 3491, 112, 112},
+                                {512, 220, 6979, 166, 112}, {1024, 410, 13955, 302, 112}};
+  bool user_ok = true;
   for (const int rows : {17, 64, 128, 256, 512, 1024}) {
     for (const npu::NpuFormat f : kFormats) {
       plan::BfpModeState st;
       st.program = 0;  // the device last ran pushes (q8gemm)
       const auto fc = plan::Forward(cfg, f, rows, 1, &st);
+      for (const UserWant& w : kUserWant) {
+        if (w.rows != rows)
+          continue;
+        if (f == npu::NpuFormat::kQ8x2)
+          user_ok = user_ok && fc.total.dispatches == w.q8x2 && fc.total.jobs == w.q8x2_jobs;
+        else if (f == npu::NpuFormat::kQ8x1)
+          user_ok = user_ok && fc.total.dispatches == w.q8x1;
+        else
+          user_ok = user_ok && fc.total.dispatches == w.bfp16;
+      }
       json::Value o = CountJson(fc);
       o["rows"] = rows;
       o["format"] = std::string(npu::FormatName(f));
@@ -279,6 +311,9 @@ int main(int argc, char** argv) {
     }
   }
   dj["user_turn"] = std::move(users);
+  Expect(user_ok, "user turns of 17 to 1024 rows: q8x2 112/112/112/139/220/410 "
+                  "dispatches (13,955 jobs at 1024), q8x1 112/112/112/112/166/302, "
+                  "bfp16 112 throughout");
   {
     // bfpgemm takes 512-row bands; above 128 rows bfpgemm_s is never chosen.
     const auto r = plan::BfpRun(4096, 1024, 1024, 512);
@@ -295,8 +330,9 @@ int main(int argc, char** argv) {
            "and leaves it at the first larger one");
   }
   {
-    // The stream pattern in the default formats: a user turn (bfp16), then
-    // pushes (q8x2): one switch into q8gemm, one back at the next turn.
+    // bfp16 user turns with q8x2 pushes (the "bfp16-prefill" choice, not
+    // the default; the default is q8x2 everywhere and never switches): one
+    // switch into q8gemm at the first push, one back at the next turn.
     plan::BfpModeState st;
     const auto u = plan::Forward(cfg, npu::NpuFormat::kBfp16, 300, 1, &st);
     const auto p1 = plan::Forward(cfg, npu::NpuFormat::kQ8x2, 4, 4, &st);
@@ -352,6 +388,16 @@ int main(int argc, char** argv) {
   rep["pinned"] = std::move(mj);
   Expect(pinned_ok, "every format choice opens arenas within the limits and pins "
                     "under 4 GiB of host memory");
+  {
+    const plan::Pinned d = plan::PinnedFor(cfg, npu::NpuFormats{});
+    const plan::Pinned q1 = plan::PinnedFor(cfg, kChoices[1].formats);
+    const plan::Pinned bp = plan::PinnedFor(cfg, kChoices[2].formats);
+    const plan::Pinned bf = plan::PinnedFor(cfg, kChoices[3].formats);
+    Expect(d.Total() == 973078528 && q1.Total() == 503316480 &&
+               bp.Total() == 2327838720ULL && bf.Total() == 1354760192,
+           "pinned: default (q8x2) 973,078,528 B (928 MiB), q8x1 480 MiB, bfp16 user "
+           "turns with q8x2 pushes 2220 MiB, bfp16 1292 MiB");
+  }
 
   if (!out_path.empty())
     std::ofstream(out_path) << rep.dump() << "\n";

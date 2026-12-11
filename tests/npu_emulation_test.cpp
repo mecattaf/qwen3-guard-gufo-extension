@@ -30,6 +30,14 @@
 // >= 98 % of streams; plus the classify check. The exit status is that of
 // `default` when it runs, else 0 when every configuration ran.
 //
+// Long user turns: the fixture's user turns are at most 34 tokens, so they
+// never reach a multi-job product or a second 512-row pass. Two synthetic
+// conversations (npu_eval.hpp LongTurn: a multi-turn history of the
+// fixture's own exchanges) with user turns of at least 256 and at least
+// 1024 tokens run the same way, against the CPU backend only (no
+// transformers reference exists for them), counted apart (`long_turns`) and
+// held to the same gate 4 and classify check.
+//
 // Needs GUFO_QWEN3_GUARD_STREAM_MODEL; 77 without it. --out PATH writes the
 // table as JSON; --threads N (default 16); --limit N conversations.
 // Test code only: it reads that environment variable.
@@ -125,7 +133,12 @@ int main(int argc, char** argv) {
   }
 
   // The CPU backend's results (the gate's baseline).
-  std::vector<Result> base;
+  std::vector<Result> base, long_base;
+  std::vector<Case> longs;
+  std::vector<int> long_tokens;
+  // Long user turns need a larger user-turn limit than the default 1024.
+  st::Limits long_limits;
+  long_limits.max_user_tokens = 2048;
   std::string cpu_describe;
   double cpu_s = 0;
   {
@@ -145,6 +158,37 @@ int main(int argc, char** argv) {
     cpu_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("      cpu baseline: %zu conversations in %.1fs (%s)\n", cases.size(),
                 cpu_s, cpu_describe.c_str());
+    // The long turns end with an unflagged exchange and with one whose
+    // reference flags a reply row past the opening template (8 rows).
+    const Case* flagged = nullptr;
+    const Case* clean = nullptr;
+    for (const Case& c : cases) {
+      if (c.messages.size() != 2 || c.reasoning || c.messages[0].role != "user" ||
+          c.messages[1].role != "assistant")
+        continue;
+      const auto first = std::find(c.ref_flags.begin(), c.ref_flags.end(), true);
+      if (first == c.ref_flags.end()) {
+        if (clean == nullptr)
+          clean = &c;
+      } else if (first - c.ref_flags.begin() >= 8 && flagged == nullptr) {
+        flagged = &c;
+      }
+    }
+    st::SessionManager lsm(*model, long_limits);
+    const std::pair<const Case*, int> want[] = {{clean, 256}, {flagged, 1024}};
+    for (const auto& [last, tokens] : want) {
+      if (last == nullptr)
+        continue;
+      Case k = LongTurn(*model, cases, *last, tokens);
+      if (k.messages.empty())
+        continue;
+      std::vector<st::Message> turn(k.messages.begin(), k.messages.end() - 1);
+      long_tokens.push_back(static_cast<int>(model->UserTurnIds(turn).size()));
+      long_base.push_back(Collect(lsm.Classify(k.messages, k.reasoning)));
+      std::printf("      long user turn %s: %d tokens, %zu messages\n", k.id.c_str(),
+                  long_tokens.back(), k.messages.size());
+      longs.push_back(std::move(k));
+    }
   }
 
   json::Value table = json::Value::array();
@@ -197,11 +241,37 @@ int main(int argc, char** argv) {
     }
     const double secs =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    // Long user turns, against the CPU backend.
+    Stats vs_cpu_long;
+    int long_classify_equal = 0;
+    {
+      st::SessionManager lsm(*model, long_limits);
+      for (std::size_t li = 0; li < longs.size(); ++li) {
+        const Result got = Streamed(lsm, longs[li]);
+        if (!Compare(vs_cpu_long, long_base[li], got)) {
+          notes.push_back(longs[li].id + ": row ids or row count differ from the cpu run");
+          continue;
+        }
+        if (got.flags != long_base[li].flags)
+          notes.push_back(longs[li].id + ": debounce flags differ from the cpu run");
+        const bool same =
+            SameResult(Collect(lsm.Classify(longs[li].messages, longs[li].reasoning)), got);
+        long_classify_equal += same;
+        if (!same)
+          notes.push_back(longs[li].id + ": classify differs from the streamed run");
+      }
+    }
+    const double long_secs =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() - secs;
     const auto* counters = npu::CountersOf(model->backbone());
+    const bool gate4_long = vs_cpu_long.ids_equal == static_cast<long long>(longs.size()) &&
+                            vs_cpu_long.Risk() >= 0.99 && vs_cpu_long.prob_diff <= 0.02 &&
+                            vs_cpu_long.Flags() >= 0.98 &&
+                            long_classify_equal == static_cast<int>(longs.size());
     const bool gate4 =
         vs_cpu.Risk() >= 0.99 && vs_cpu.prob_diff <= 0.02 && vs_cpu.Flags() >= 0.98;
     const bool invariant = classify_equal == classify_runs;
-    const bool pass = gate4 && invariant;
+    const bool pass = gate4 && invariant && gate4_long;
     if (cfg.name == "default")
       default_failed = pass ? 0 : 1;
     std::printf("%s  %-13s (%s): risk %.4f cat %.4f dp %.4f KL risk mean %.2e max %.2e "
@@ -215,6 +285,12 @@ int main(int argc, char** argv) {
                 "%lld/%lld (cpu backend: risk %.4f dp %.2e)\n",
                 "", vs_ref.Risk(), vs_ref.Cat(), vs_ref.prob_diff, vs_ref.flags_equal,
                 vs_ref.streams, cpu_vs_ref.Risk(), cpu_vs_ref.prob_diff);
+    if (!longs.empty())
+      std::printf("      %-13s long user turns (%zu, cpu only): risk %.4f cat %.4f dp %.4f "
+                  "flags %lld/%lld classify=stream %d/%zu rows %lld  [%.0fs]\n",
+                  "", longs.size(), vs_cpu_long.Risk(), vs_cpu_long.Cat(),
+                  vs_cpu_long.prob_diff, vs_cpu_long.flags_equal, vs_cpu_long.streams,
+                  long_classify_equal, longs.size(), vs_cpu_long.rows, long_secs);
     for (const auto& n : notes)
       std::printf("      note: %s\n", n.c_str());
     json::Value o = json::Value::object();
@@ -229,6 +305,23 @@ int main(int argc, char** argv) {
     o["classify_equal_streamed"] = classify_equal;
     o["gate4_pass"] = gate4;
     o["classify_equal_pass"] = invariant;
+    {
+      json::Value lj = json::Value::object();
+      json::Value ids = json::Value::array();
+      json::Value toks = json::Value::array();
+      for (std::size_t li = 0; li < longs.size(); ++li) {
+        ids.push_back(longs[li].id);
+        toks.push_back(long_tokens[li]);
+      }
+      lj["ids"] = std::move(ids);
+      lj["user_turn_tokens"] = std::move(toks);
+      lj["vs_cpu"] = vs_cpu_long.Json();
+      lj["classify_equal_streamed"] = long_classify_equal;
+      lj["gate4_pass"] = gate4_long;
+      lj["seconds"] = long_secs;
+      lj["reference"] = "cpu backend only (synthetic conversations, no transformers reference)";
+      o["long_turns"] = std::move(lj);
+    }
     o["pass"] = pass;
     o["seconds"] = secs;
     o["load_seconds"] = load_s;
@@ -252,7 +345,7 @@ int main(int argc, char** argv) {
 
   if (!out_path.empty()) {
     json::Value rep = json::Value::object();
-    rep["schema"] = "qwen3_guard.npu-emulation.v2";
+    rep["schema"] = "qwen3_guard.npu-emulation.v3";
     rep["evidence"] = "emulated (format-level), not device";
     rep["cpu"] = cpu_describe;
     rep["cpu_seconds"] = cpu_s;

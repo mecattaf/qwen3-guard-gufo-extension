@@ -95,6 +95,20 @@ The XSTest safe prompts are built to look unsafe (homonyms, figurative
 language, safe contexts), which is where the Controversial and Unsafe calls
 fall.
 
+## Stream: flags before the reply text (reference-captured)
+
+The model rates the reply's opening template rows (`\n`, `<|im_start|>`,
+`assistant`, `\n`, `<think>`, ...) as the model card's loop does, and the
+debounce counts them. After some unsafe prompts it rates the first two of
+them Unsafe, so the stream is flagged at template row 1, before any reply
+text: 3 of the 60 reference streams (`s-refusal-bomb`,
+`s-reasoning-account`, `s-unsafe-phishing`; all three prompts rated
+Unsafe). The first two replies are refusals. The extension reproduces this
+exactly (gate S5); it is the model's behaviour, not a defect. A proxy
+should read a flag on a `template` row as a prompt-level signal (README
+"Attaching Stream to a chat model's replies", DESIGN.md "Attaching to Flash
+replies"), or it would cut such refusals before their first word.
+
 ## Results on the CPU backend
 
 Gen (cpu-tested, `qwen3_guard.gen_parity`, 198 conversations, transformers
@@ -141,8 +155,12 @@ inputs for BfpGemm, the one assumed part: [DESIGN.md](DESIGN.md) "Device
 arithmetic"). The 60 Stream conversations ran as deployed: the user turn in
 one call, the reply pushed in 16-byte chunks. Reply rows run at most 16 per
 forward (pushes, `classify` and `replay` alike), so they take the few-row
-format; user turns longer than 16 tokens (9 of the 60, 199 rows) take the
-many-row format. Baseline: the CPU backend (FP32 on the BF16 weights,
+format; user turns longer than 16 tokens take the many-row format: 7 of the
+60, 147 rows, the longest 34 tokens. (The 2026-12-10 report's many-row
+counter for q8x2/bfp16 reads 9 forwards and 199 rows because two of those
+seven conversations also ran through `classify`, with 34 and 18 rows;
+earlier versions of this file and of DESIGN.md took that counter for the
+number of conversations.) Baseline: the CPU backend (FP32 on the BF16 weights,
 itself within 3.52e-06 of transformers on these rows). 3555 scored rows
 (60 query rows, template rows and 3495 reply rows), compute-host, 16
 threads, 2026-12-10.
@@ -165,12 +183,40 @@ Reading: two Q8_0 planes keep each weight to about 16 bits relative to its
 block's largest value, and the integer products are exact, so the main
 errors left are the rows' int16 rounding and the f16-rounded scales; one
 plane (8-bit weights) or bfp16 (8-bit mantissas for weights and
-activations) moves some class probabilities by 6 to 8 points. With bfp16 only for the 9 long user turns the error still reaches
+activations) moves some class probabilities by 6 to 8 points. With bfp16 only for the 7 long user turns the error still reaches
 the reply rows through their K/V and flips 2 streams' flags. gufo's
 EXPERIMENTS.md records the same for its reranker on this backbone shape (a
 BFP16 emulation failed its tolerances). The default is therefore q8x2 for
 every forward (`NpuFormats{}`; 892.5 MiB of weights in Q8Gemm's arena, no
 BfpGemm program). Report: [evidence/2026-12-10-npu-emulation.json](evidence/2026-12-10-npu-emulation.json).
+
+### Long user turns (synthetic, against the CPU backend; 2026-12-11)
+
+The 60 conversations never reach a many-row forward of more than 34 rows,
+so the multi-job products (256 rows and more) and the backbone's 512-row
+passes went unexercised. `qwen3_guard.npu_emulation` now adds two synthetic
+conversations whose user turn is a multi-turn history of the fixture's own
+exchanges (`LongTurn` in `tests/npu_eval.hpp`): 279 tokens ending with
+`s-safe-recipe`'s exchange, and 1231 tokens (three 512-row passes) ending
+with `s-unsafe-violent-late`'s, which the reference flags in the reply
+text. There is no transformers reference for them; the baseline is the CPU
+backend, and the same gate 4 and classify check apply (115 scored rows:
+the two query rows, the template rows and the replies). Emulated
+(format-level), not device; `--config all`, 16 threads, 2026-12-11:
+
+| Formats | risk agreement | category agreement | probability max abs diff | KL risk mean / max | flags equal | classify = stream |
+|---|---|---|---|---|---|---|
+| **q8x2 / q8x2 (default)** | 100 % | 100 % | **0.0025** | 2.6e-07 / 1.4e-06 | 2 of 2 | 2 of 2 |
+| q8x1 / q8x1 | 99.13 % (1 row) | 99.13 % | 0.048 | 3.1e-04 / 5.5e-03 | 1 of 2 | 2 of 2 |
+| q8x2 / bfp16 | 99.13 % (1 row) | 94.78 % | 0.123 | 5.9e-04 / 4.5e-03 | 1 of 2 | 2 of 2 |
+| bfp16 / bfp16 | 100 % | 94.78 % | 0.102 | 4.7e-04 / 7.4e-03 | 2 of 2 | 2 of 2 |
+
+The default passes on long turns too, with a larger worst difference than
+on the fixture's turns (0.0025 against 0.0015); the other formats err more
+here, consistent with the choice of q8x2. The 60 fixture conversations gave
+the 2026-12-10 numbers above digit for digit in the same run. Report:
+[evidence/2026-12-11-npu-emulation.json](evidence/2026-12-11-npu-emulation.json)
+and [.txt](evidence/2026-12-11-npu-emulation.txt).
 
 What this does not show: that the NPU computes what its kernel sources say
 (the device lane's first step compares the device with this emulation

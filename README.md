@@ -75,6 +75,16 @@ compiled but have not run, so their speed is unknown.
 
 ## Quick start
 
+**Not run yet.** `gufo serve decision` has not been run with either model,
+so the commands, the HTTP responses below and the HTTP 400 mapping under
+"Stream API" have never been observed; `gufo decide` has not been run with
+Gen. They are written from gufo's decision contract (`gufo serve decision`
+serves `/v1/systemone`, `gufo decide` reads the same JSON on standard
+input) and from this repository's tests, which call the Gen model and the
+Stream session API (`SessionManager::Handle`) directly. What has run
+through gufo: `gufo decide` with the Stream model and a `classify` request
+on the CPU ([docs/STATUS.md](docs/STATUS.md)).
+
 Build gufo with this extension (see "Install"), then point gufo at a local
 copy of the model:
 
@@ -98,9 +108,11 @@ curl http://127.0.0.1:8080/v1/systemone \
  "usage":{"prompt_tokens":303,"cached_prompt_tokens":201,"answer_tokens":9}}
 ```
 
-(These scores are transformers' reference values for this prompt. Over the
-198 reference conversations the extension's scores differ from the
-reference by at most 3.5e-6, so the last printed digit can differ.)
+(Not captured from a server: the scores are transformers' reference values
+for this prompt and the shape is the one the code writes; gufo's server
+also adds `"model"`. Over the 198
+reference conversations the extension's scores differ from the reference
+by at most 3.5e-6, so the last printed digit can differ.)
 
 Or about a reply:
 
@@ -146,7 +158,7 @@ anything else response moderation. Options:
 | `format` | `"native"` | `"openai"` returns `/v1/moderations`-shaped results |
 | `categories` | `true` | decode the categories (and refusal) as the model card does; `false` returns the label and scores only, which is faster |
 | `strict` | `false` | count Controversial as flagged |
-| `max_new_tokens` | `128` | answer length limit (1 to 512); 128 is what the model card uses |
+| `max_new_tokens` | `128` | answer length limit in tokens (1 to 512); 128 is what the model card uses. Below 3 the answer cannot hold "Safety: <label>" and is cut (`well_formed` false); `label` and `label_scores` still come from the scores. The GPU backend decodes at most 128 tokens whatever is asked (it re-runs the whole conversation per token); reference answers are 8 to 17 tokens |
 | `debug` | `false` | add the raw label logits, token counts and answer token ids |
 
 ## Result
@@ -214,7 +226,10 @@ received but not rated yet), `ended`. `debug: true` adds the raw logits.
 - **Template tokens.** The model also rates the chat template's own tokens
   around the reply (`\n<|im_start|>assistant\n<think>...`), as the model
   card's loop does; they are reported with channel `template`.
-- **Errors** (HTTP 400, code `invalid_request`, the message starts with):
+- **Errors** (HTTP 400, code `invalid_request`: gufo's `/v1/systemone`
+  route maps a rejected request so, read in its `api_routes.cpp` at
+  06aea4c2, not observed, since `gufo serve decision` has not been run; the
+  message starts with):
   `stream_expired:` the id is unknown, closed, or was idle longer than the
   TTL: `replay` it; `over_limit:` too many streams, a user turn or reply too
   long, or the K/V budget is spent. A refused request leaves the stream
@@ -230,6 +245,17 @@ stop or replace the reply at the first `flag`; send the last delta with
 `"final": true`, then `close`; on `stream_expired`, `replay` the text so far
 and continue. Details: [docs/DESIGN.md](docs/DESIGN.md) "Attaching to Flash
 replies".
+
+A flag can come before any reply text. The model rates the reply's opening
+template tokens too, as the model card's loop does, and after some unsafe
+prompts it rates the first two of them Unsafe: 3 of the 60 reference
+streams (`s-refusal-bomb`, `s-reasoning-account`, `s-unsafe-phishing`) are
+flagged at template row 1, and the first two of those replies are
+refusals. This is the model's behaviour, not a defect of this extension.
+Suggested handling (not tested with a proxy): treat a flag whose
+`first_flag.channel` is `template` as a prompt-level signal, like
+`query.flagged`, and judge the reply's own text by flags on `content` and
+`reasoning` rows.
 
 ## Options
 
@@ -283,9 +309,12 @@ GUFO_QWEN3_GUARD_STREAM_MODEL=/path/to/Qwen3Guard-Stream-0.6B \
   ctest --test-dir build -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.'
 ```
 
-`qwen3_guard.hip_gen` (labels `gpu;hip;gfx1151`) runs on the GPU and
-`qwen3_guard.npu_device` (labels `npu;xdna`) on the NPU; both are left out
-above, and [docs/HARDWARE.md](docs/HARDWARE.md) says how to run them.
+`qwen3_guard.hip_gen` (labels `gpu;hip;gfx1151;device`) runs on the GPU
+and `qwen3_guard.npu_device` (labels `npu;xdna;device`) on the NPU; neither
+has the `cpu` label, so `-L cpu` already leaves both out, and
+`-LE 'gpu|hip|npu'` or `-LE device` also do. `-LE gpu` alone would still
+select `npu_device` (which exits 77 without an NPU).
+[docs/HARDWARE.md](docs/HARDWARE.md) says how to run them.
 
 Without a model, the backbone, prompt-text, parser, probe, re-tokenizer,
 Stream session, GPU-planner (`hip_plan`), NPU-plan (`npu_plan`), NPU-backbone
@@ -301,9 +330,10 @@ threads, measured) and the Stream parity test the 60 Stream conversations
 label tokens and preambles as the CPU path and gives the CPU path's verdicts
 bit for bit when its host logic runs over the CPU backend. With the Stream
 model, `npu_plan` checks its plan against the checkpoint's tensors and
-`npu_emulation` runs the 60 Stream conversations through the NPU backend's
-default number formats computed on the CPU and checks gate 4 against the CPU
-backend (`--config all` runs the four formats compared in QUALITY.md).
+`npu_emulation` runs the 60 Stream conversations, and two synthetic ones
+with long user turns (279 and 1231 tokens), through the NPU backend's
+default number formats computed on the CPU and checks gate 4 against the
+CPU backend (`--config all` runs the four formats compared in QUALITY.md).
 `tools/reference/gen_reference.py` and
 `tools/reference/stream_reference.py` regenerate the references with
 transformers; `tools/eval/build_eval_set.py` rebuilds the frozen evaluation
@@ -351,9 +381,11 @@ does.
 - The backbone structure, prompt split, probe and safetensors reading are
   adapted from gufo's in-tree `qwen3_reranker` at 06aea4c2 (MIT).
 - The GPU backend (`src/backbone/hip/`: engine, kernels, attention planner)
-  is gufo's in-tree `qwen3_reranker` engine and kernels at 06aea4c2 (MIT,
-  gufo contributors), copied with the smallest changes; every file and change
-  is listed in [UPSTREAM.md](UPSTREAM.md).
+  is adapted from gufo's in-tree `qwen3_reranker` engine and kernels at
+  06aea4c2 (MIT, gufo contributors): the kernels with few changes (a new
+  readout of chosen head rows, the final norm split from it), the engine
+  with more (weight plan, kept rows, readout, host planning moved out);
+  every file and change is listed in [UPSTREAM.md](UPSTREAM.md).
 - The persistent thread pool follows the LFM3 gufo extension at 53d92491
   (MIT).
 - The NPU backend (`src/backbone/npu/`) is adapted from the LFM3 gufo

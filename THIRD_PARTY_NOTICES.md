@@ -17,8 +17,8 @@ of `src/platform/npu/q8_gemm.cpp` and `bfp_gemm.cpp` (`plan.cpp`) and their
 operand formats (`emulated_gemm.cpp`, which calls gufo's
 `host::EncodeBfp16Blocks`).
 
-Copied with small changes into `src/backbone/hip/` (the GPU backend for
-Qwen3Guard-Gen): the engine (`engine.cpp`, `engine.hpp`), the kernels
+Adapted into `src/backbone/hip/` (the GPU backend for Qwen3Guard-Gen; the
+device code with few changes, the engine with more): the engine (`engine.cpp`, `engine.hpp`), the kernels
 (`hip/kernels.hip`, `hip/kernels.hpp`) and the GEMM, attention, K/V-prep and
 RoPE helpers (`hip/rr_gemm.hpp`, `hip/rr_attn.hpp`, `hip/rr_kvprep.hpp`,
 `hip/rr_rope.hpp`), with their host planning moved to `plan.cpp`,

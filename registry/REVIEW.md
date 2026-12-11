@@ -2,7 +2,8 @@
 
 The registry's review list (gufo-org/gufo-extension `REVIEW.md`, the PR
 template and the maintainer's `review-registry-pr` skill), answered for this
-repository as of 2026-12-10 at the commit named in
+repository as of 2026-12-10 (catalogue fields and licence: 2026-12-11) at
+the commit named in
 [qwen3_guard.json](qwen3_guard.json). How each answer was obtained: **read**
 (the file was read), **grep** (searched as shown), **measured** (a command
 ran), **not done**.
@@ -35,7 +36,7 @@ ran), **not done**.
 
 | Item | Answer | How |
 |---|---|---|
-| Source licence | MIT (`LICENSE`, Copyright (c) 2026 mecattaf); entry `license` `MIT` | read |
+| Source licence | MIT (`LICENSE`, Copyright (c) 2026 mecattaf); entry `license` `MIT` for now. **Open**: `src/gen/template_text.hpp` holds Apache-2.0 text (below, "Open: the licence field") | read |
 | Ownership tie | `source` is github.com/mecattaf/...; `LICENSE` names mecattaf; maintainer `@mecattaf` | read |
 | Third-party code pinned, with licences | gufo `qwen3_reranker` engine and kernels and NPU program interfaces at 06aea4c2 (MIT); LFM3 extension `npu/` at cd7b8514 and its pool at 53d92491 (MIT); Qwen3Guard chat template text (Apache-2.0). Per file with SHA-256 in `UPSTREAM.md`; `THIRD_PARTY_NOTICES.md` | read |
 | Public surface only | `<gufo/ext/...>` headers only; targets `gufo_ext_runtime`, `gufo_ext_core` (only the test-only emulation library, for gufo's bfp16 encoder; the module's NPU library resolves `gufo::npu` in the gufo executable), `gufo_ext_hip`, `hip::host`, `Threads::Threads` | grep `#include <gufo/`; read `extension.cmake` |
@@ -56,7 +57,51 @@ ran), **not done**.
 | Model sources | official Qwen repositories at pinned revisions, BF16 safetensors as published (no conversion); `models.lock.json` sizes and SHA-256 equal the acquisition manifests of the weights used for every test here (all 18 files) | measured |
 | Weight licence | Apache-2.0: the pinned `LICENSE` file (SHA-256 832dd9e0..., identical in both repositories) | read |
 | Weights bundled | no; `gufo model install` fetches them | read |
-| Claims match evidence | README and `docs/STATUS.md` label every claim; GPU and NPU backends are "written, compiled, never run"; NPU numbers from the CPU emulation are "emulated (format-level), not device" | read |
+| Claims match evidence | README and `docs/STATUS.md` label every claim; GPU and NPU backends are "written, compiled, never run"; NPU numbers from the CPU emulation are "emulated (format-level), not device"; README's serve and HTTP examples are marked as not run | read |
+| Catalogue fields (rule #71, `8790aee`) | `base_model` `Qwen3Guard 0.6B`; `quantization` `BF16`, `Q8_0 x2 (NPU)`; `drafting` `[]` (no `speculative` in `extension.json`); `image_input` false; no `variant_of`. Reasons in [README.md](README.md) | measured: the registry's `validate()`, `drafting_error()`, `index` and `check` at `8790aee` |
+
+## Open: the licence field (the owner's decision, not made here)
+
+`license` is the "SPDX expression of the extension source license"
+(registry schema). The source is MIT except one file:
+`src/gen/template_text.hpp` holds the policy text of Qwen3Guard-Gen's chat
+template, copied verbatim because the model needs it verbatim. That text
+is Apache-2.0 (the model's `LICENSE`, SHA-256 `832dd9e0...292e92e`,
+identical in the Gen and Stream repositories). `THIRD_PARTY_NOTICES.md`
+credits it; the Apache-2.0 text itself is not shipped, and
+`extension.json` `licenses` lists only `LICENSE`. The design note asked for
+`MIT AND Apache-2.0` whenever Apache-licensed material is copied. Two
+options, neither applied:
+
+**A. `MIT AND Apache-2.0`.**
+- Entry: `"license": "MIT AND Apache-2.0"`.
+- Ship the Apache License 2.0 text, for example as
+  `licenses/Apache-2.0.txt` (the model's own `LICENSE` file), list it and
+  `THIRD_PARTY_NOTICES.md` in `extension.json` `licenses`, and install it
+  beside `LICENSE` in `extension.cmake`.
+- Precedent in the registry at `8790aee`: `nemotron_asr`
+  (`MIT AND Apache-2.0 AND ISC`; ships `licenses/transformers.txt` and
+  lists its notices in `licenses`), `omnivoice`
+  (`MIT AND Apache-2.0 AND BSD-2-Clause`), `qwen38_flash_next_exl3`,
+  `voxcpm` and twstagg's `qwen3_embedding` (`MIT AND Apache-2.0`), and
+  the owner's own `granite` (`Apache-2.0 AND MIT AND BSD-3-Clause`).
+- Cost: these files change the tree, so the release digest is recomputed
+  (it is recomputed at release anyway).
+
+**B. `MIT`, with a written justification.**
+- Entry unchanged. Add here and in `THIRD_PARTY_NOTICES.md` why MIT alone
+  describes the source: the Apache-2.0 part is the model's prompt text
+  (data the model is conditioned on, one generated 106-line header), not
+  code; every line of code is MIT.
+- Apache-2.0 section 4(a) still asks anyone who redistributes the text to
+  give recipients a copy of the licence, so shipping the Apache-2.0 text
+  (as in A) is advisable under B too; B changes only the SPDX field.
+- Risk: a reviewer may read the SPDX field as covering every file in
+  `production_paths` and ask for A, as the design note did.
+
+Either way the evaluation fixtures (XSTest CC-BY-4.0, SimpleSafetyTests
+CC-BY-2.0) stay under `tests/`, outside `production_paths`, credited in
+`THIRD_PARTY_NOTICES.md` and `tests/fixtures/eval/PROVENANCE.md`.
 
 ## Release steps not done
 

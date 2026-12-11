@@ -43,8 +43,17 @@ VerdictBatch BuildVerdictBatch(const Tokenizer& tok, const LabelTokens& labels,
       std::size_t shared = backbone::hip::BoundaryOf(it.prompt, prefixes);
       if (shared >= it.prompt.size())
         shared = 0;
-      auto g = std::find_if(b.groups.begin(), b.groups.end(),
-                            [&](const BatchGroup& x) { return x.shared == shared; });
+      // A group's items share their first `shared` tokens (PrefillLast's
+      // promise), so the key is those tokens, not only their count: two
+      // preambles of one length (none today: 201 and 267 tokens) never mix.
+      auto g = std::find_if(b.groups.begin(), b.groups.end(), [&](const BatchGroup& x) {
+        if (x.shared != shared)
+          return false;
+        const std::vector<std::int32_t>& first = b.items[x.items.front()].prompt;
+        return std::equal(it.prompt.begin(),
+                          it.prompt.begin() + static_cast<std::ptrdiff_t>(shared),
+                          first.begin());
+      });
       if (g == b.groups.end()) {
         b.groups.push_back({shared, {}});
         g = b.groups.end() - 1;

@@ -18,6 +18,10 @@
 //      gated: design gate 6).
 //   4. K/V residency and replay: 4 interleaved streams give each stream's
 //      sequential bits; `replay` of a stream gives classify's bits.
+//   5. User-turn latency: synthetic user turns of at least 256, 512 and 1024
+//      tokens (npu_eval.hpp LongTurn), the time of one `user` call each, two
+//      runs (reported, not gated; docs/HARDWARE.md has the expectation from
+//      gufo's published Q8Gemm figures).
 // --out PATH writes the numbers as JSON; --threads N (default 16); --limit N
 // conversations. Test code only: it reads that environment variable.
 #include <algorithm>
@@ -368,6 +372,50 @@ int main(int argc, char** argv) {
     Expect(rsame, "replay of a stream: classify's bits");
     if (!rp.stream_id.empty())
       (void)sm.Close(rp.stream_id);
+  }
+
+  // 5. User-turn latency (the many-row forward: multi-job products and,
+  //    above 512 rows, several passes).
+  {
+    const Case* last = nullptr;
+    for (const Case& c : cases)
+      if (c.messages.size() == 2 && !c.reasoning && c.messages[0].role == "user" &&
+          c.messages[1].role == "assistant") {
+        last = &c;
+        break;
+      }
+    st::Limits long_limits;
+    long_limits.max_user_tokens = 2048;
+    st::SessionManager lsm(*model, long_limits);
+    json::Value ut = json::Value::array();
+    for (const int target : {256, 512, 1024}) {
+      if (last == nullptr)
+        break;
+      const Case k = LongTurn(*model, cases, *last, target);
+      if (k.messages.empty())
+        break;
+      std::vector<st::Message> turn(k.messages.begin(), k.messages.end() - 1);
+      const int tokens = static_cast<int>(model->UserTurnIds(turn).size());
+      std::vector<double> ms;
+      for (int run = 0; run < 2; ++run) {
+        const std::string sid = lsm.Open("", false);
+        const auto a = std::chrono::steady_clock::now();
+        (void)lsm.User(sid, turn);
+        ms.push_back(std::chrono::duration<double, std::milli>(
+                         std::chrono::steady_clock::now() - a)
+                         .count());
+        (void)lsm.Close(sid);
+      }
+      json::Value o = json::Value::object();
+      o["min_tokens"] = target;
+      o["user_turn_tokens"] = tokens;
+      o["first_ms"] = ms[0];
+      o["second_ms"] = ms[1];
+      std::printf("      user turn of %d tokens: %.0f ms, then %.0f ms\n", tokens, ms[0],
+                  ms[1]);
+      ut.push_back(std::move(o));
+    }
+    rep["user_turn_latency"] = std::move(ut);
   }
 
   if (!out_path.empty())

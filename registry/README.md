@@ -4,6 +4,28 @@
 gufo-org/gufo-extension as `extensions/qwen3_guard.json`. It is a draft and
 has not been submitted.
 
+Catalogue fields (required since the registry's rule #71, commit
+`8790aee`, 2026-12-10), with what they rest on:
+
+| Field | Value | Why |
+|---|---|---|
+| `base_model` | `Qwen3Guard 0.6B` | the extension serves Qwen3Guard-Gen-0.6B and Qwen3Guard-Stream-0.6B, two heads on one Qwen3-0.6B body; the registry's examples name a model and its size (`Qwen3-Embedding 0.6B`, `Nemotron 3.5 ASR Streaming 0.6B`) |
+| `quantization` | `BF16`, `Q8_0 x2 (NPU)` | the served weights are the official BF16 safetensors, run in FP32 on the CPU and in BF16 on the GPU; the NPU backend (`--npu`, Stream only, never run on an NPU) converts them at load into two Q8_0 planes (`q8x2`, docs/DESIGN.md "NPU backend"). The other formats (`q8x1`, `bfp16`) exist only in the tests; no option selects them |
+| `drafting` | `[]` | no provider declares `speculative` in `extension.json`, and nothing decodes speculatively |
+| `image_input` | `false` | text only |
+| `variant_of` | absent | no core extension or registry entry serves Qwen3Guard |
+
+If reviewers prefer `quantization` to name only checkpoint formats, `["BF16"]`
+alone is the other truthful reading; the NPU entry is there because the
+catalogue compares builds by what they compute with.
+
+Measured on 2026-12-11 with the registry's own code at `8790aee`
+(extracted with `git archive`, no clone changed): `validate()` reports no
+error or warning for this entry, `drafting_error()` none against
+`extension.json`, and `tools/registry.py index` then `check` pass with the
+registry's 27 entries plus this one ("PASS: 28 extension entries and
+index.json").
+
 `revision` names the last commit before the one that records it (this
 directory is part of the tree, so a commit can never hold its own digest),
 and `digest` is that commit's digest: computed with the registry's
@@ -27,11 +49,16 @@ source was fetched with the maintainer's credentials). At release:
 4. Open the registry PR touching only `extensions/qwen3_guard.json` and
    `index.json`, with [REVIEW.md](REVIEW.md) as the review notes.
 
-Readiness against the registry's review list, as of 2026-12-10:
+The licence field is open: see [REVIEW.md](REVIEW.md) "Open: the licence
+field". The entry keeps `MIT` until the owner chooses.
+
+Readiness against the registry's review list, as of 2026-12-10 (the
+catalogue fields and the licence row: 2026-12-11):
 
 | Item | State |
 |---|---|
-| Source licence (MIT), model licences (Apache-2.0, weights not bundled, installed with `gufo model install` from the pinned official repositories) | written |
+| Source licence: `MIT` in the entry, **open** (REVIEW.md: `MIT AND Apache-2.0`, or MIT with a written justification); model licences (Apache-2.0, weights not bundled, installed with `gufo model install` from the pinned official repositories) | written; the choice is the owner's |
+| Catalogue fields of rule #71 (`base_model`, `quantization`, `drafting`, `image_input`) | measured: `validate()`, `drafting_error()`, `index` and `check` at `8790aee` (above) |
 | Public surface only: `<gufo/ext/...>` headers, `gufo_ext_runtime`, for the GPU backend `gufo_ext_hip`, for the test-only NPU emulation `gufo_ext_core`; two experimental interfaces (`gufo::qwen_family` tokenizer, `gufo::npu`), declared in README | read, grep (REVIEW.md) |
 | No downloads, process launching or environment reads in `src/`; tests read model paths from `GUFO_QWEN3_GUARD_*_MODEL` | grep (REVIEW.md) |
 | `models.lock.json` in gufo's lock format; `tools/models/lock.py`'s offline check passes; its 18 files' SHA-256, sizes and revisions equal the library-fetch acquisition manifests | measured |

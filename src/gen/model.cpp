@@ -29,8 +29,16 @@ void VerdictOnly(const LabelTokens& labels, Verdict* v) {
   v->parsed = ParseAnswer(v->answer, v->mode);
 }
 
-// The decoded answer's text and parse (stop token removed).
-void FinishAnswer(const Tokenizer& tok, Verdict* v) {
+// The decoded answer's text and parse (stop token removed). The answer holds
+// at most `max_new_tokens` ids, as greedy decoding with that budget would
+// give: when the fed "Safety:" agrees with greedy decoding, the loops below
+// start after it and always add the label, so a budget below
+// prefix + 1 tokens (3) would otherwise be exceeded. The cut answer
+// ("Safety" or "Safety:") does not parse; the label then comes from the
+// label scores, as for any answer that does not parse.
+void FinishAnswer(const Tokenizer& tok, int max_new_tokens, Verdict* v) {
+  if (static_cast<int>(v->answer_ids.size()) > max_new_tokens)
+    v->answer_ids.resize(static_cast<std::size_t>(max_new_tokens));
   std::vector<std::int32_t> text_ids = v->answer_ids;
   while (!text_ids.empty() && tok.IsStop(text_ids.back()))
     text_ids.pop_back();
@@ -244,7 +252,7 @@ std::optional<Verdict> GenModel::Classify(std::span<const Message> messages,
     backbone_->Logits(h.data(), 1, {}, row.data());
     next = ArgMax(row.data(), cfg.vocab);
   }
-  FinishAnswer(*tok_, &v);
+  FinishAnswer(*tok_, options.max_new_tokens, &v);
   return v;
 }
 
@@ -394,7 +402,7 @@ std::optional<std::vector<Verdict>> GenModel::ClassifyReprefill(
     }
   }
   for (Verdict& v : out)
-    FinishAnswer(*tok_, &v);
+    FinishAnswer(*tok_, max_new, &v);
   return out;
 }
 

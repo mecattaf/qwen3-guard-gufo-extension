@@ -165,8 +165,12 @@ foreach(target IN ITEMS gufo_qwen3_guard_backbone gufo_qwen3_guard
   endif()
 endforeach()
 
-# Tests. All CPU but qwen3_guard.hip_gen (labels gpu;hip;gfx1151; HIP builds
-# only; first run in the GPU lane, docs/HARDWARE.md). The parity tests need the model and its reference
+# Tests. All CPU but the two device tests, qwen3_guard.hip_gen (labels
+# gpu;hip;gfx1151;device; HIP builds only; GPU lane) and
+# qwen3_guard.npu_device (npu;xdna;device; NPU lane), docs/HARDWARE.md. Only
+# the CPU tests carry `cpu`. The CPU lane runs -L cpu -LE 'gpu|hip|npu';
+# -LE device also leaves out both device tests, while -LE gpu alone would
+# still select npu_device. The parity tests need the model and its reference
 # (GUFO_QWEN3_GUARD_GEN_MODEL and tests/fixtures/gen/reference.json;
 # GUFO_QWEN3_GUARD_STREAM_MODEL and tests/fixtures/stream/reference.json) and
 # skip with 77 without them. The re-tokenizer and session tests run on a
@@ -364,7 +368,7 @@ if(TARGET qwen3_guard_hip_gen_test)
   add_test(NAME qwen3_guard.hip_gen
     COMMAND qwen3_guard_hip_gen_test --out hip_gen_report.json)
   set_tests_properties(qwen3_guard.hip_gen PROPERTIES
-    LABELS "qwen3_guard;gpu;hip;gfx1151;gen;quality;external-model"
+    LABELS "qwen3_guard;gpu;hip;gfx1151;device;gen;quality;external-model"
     RESOURCE_LOCK qwen3_guard_model
     SKIP_RETURN_CODE 77
     TIMEOUT 3600)
@@ -415,12 +419,13 @@ if(TARGET qwen3_guard_npu_emulation_test)
 endif()
 if(TARGET qwen3_guard_npu_device_test)
   # NPU lane only (docs/HARDWARE.md): one-layer numerics and stream parity on
-  # the device against the CPU backend and the emulation. 77 without an NPU
-  # or GUFO_QWEN3_GUARD_STREAM_MODEL. Never run yet.
+  # the device against the CPU backend and the emulation, push and user-turn
+  # latency. 77 without an NPU or GUFO_QWEN3_GUARD_STREAM_MODEL. Never run
+  # yet.
   add_test(NAME qwen3_guard.npu_device
     COMMAND qwen3_guard_npu_device_test --out npu_device_report.json)
   set_tests_properties(qwen3_guard.npu_device PROPERTIES
-    LABELS "qwen3_guard;npu;xdna;stream;quality;external-model"
+    LABELS "qwen3_guard;npu;xdna;device;stream;quality;external-model"
     RESOURCE_LOCK qwen3_guard_model
     SKIP_RETURN_CODE 77
     TIMEOUT 7200)

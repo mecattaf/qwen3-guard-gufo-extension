@@ -14,8 +14,12 @@ if grep -rnE 'getenv\s*\(' src; then bad "getenv in src/ (tests only)"; fi
 if grep -rnE 'execute_process|FetchContent|file\s*\(\s*DOWNLOAD' extension.cmake; then
   bad "build-time process or download in extension.cmake"
 fi
-# Only the public extension surface.
-if grep -rnE '#include\s+[<"](src/(runtime|platform|serving|cli)|gufo/internal)' src tests; then
+# Only the public extension surface: no header from gufo's own source tree
+# (its top-level src/ directories, with or without the src/ prefix) and none
+# from gufo/internal. This repository's own sources live under src/backbone,
+# src/gen and src/stream, which the pattern does not name.
+gufo_dirs='runtime|platform|serving|cli|models|families|formats|protocol|tooling|core|ext'
+if grep -rnE "#include\s+[<\"]((src/)?($gufo_dirs)/|gufo/internal)" src tests; then
   bad "private gufo header included"
 fi
 # The template text is generated; it must match the extractor's header.

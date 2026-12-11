@@ -8,6 +8,13 @@
     "@mecattaf"
   ],
   "source": "https://github.com/mecattaf/qwen3-guard-gufo-extension",
+  "base_model": "Qwen3Guard 0.6B",
+  "quantization": [
+    "BF16",
+    "Q8_0 x2 (NPU)"
+  ],
+  "drafting": [],
+  "image_input": false,
   "releases": [
     {
       "version": "0.1.0",

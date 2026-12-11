@@ -39,8 +39,10 @@ class PrefixCache;
 namespace gufo::models::qwen3_guard::gen {
 
 inline constexpr int kCardMaxNewTokens = 128;
-// The re-prefill path decodes at most this many new tokens, whatever the
-// request asks (each step runs the whole sequence again).
+// The re-prefill path (the hip backend) decodes at most this many new
+// tokens, whatever the request asks (each step runs the whole sequence
+// again); README and docs/DESIGN.md "Requests and limits" say so. The
+// reference answers are 8 to 17 tokens on the 198 Gen conversations.
 inline constexpr int kReprefillMaxNewTokens = 128;
 
 struct ClassifyOptions {

@@ -1,6 +1,8 @@
 # Status
 
-As of 2026-12-10. Labels: **written** (exists, not compiled), **compiled**,
+As of 2026-12-11 (the fix pass of the 10 review findings: "Fix pass,
+2026-12-11" below; everything else as of 2026-12-10). Labels: **written**
+(exists, not compiled), **compiled**,
 **cpu-tested** (ran on the CPU and passed), **reference-captured**
 (transformers output recorded), **measured**, **assumed**. Nothing here ran
 on a GPU or an NPU; the HIP Gen backend and the NPU Stream backend are
@@ -29,13 +31,13 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 | HIP Gen backend (`src/backbone/hip/`, from gufo's qwen3_reranker at 06aea4c2) | written, compiled, not run | in-tree and SDK builds above; never executed (no GPU in this run). Bring-up commands and gates: [HARDWARE.md](HARDWARE.md) |
 | HIP planner on the CPU (weights, boundary, micro-batches, packed layout, device bytes) | cpu-tested | `qwen3_guard.hip_plan`: every check passes, with the Gen checkpoint's header (310 of 310 planned tensors with the tied head, 311 of 311 with `lm_head.weight`; `lm_head.weight` stored separately, [151936, 1024]) |
 | Gen re-prefill path (the GPU's path) over the CPU backend | cpu-tested | `qwen3_guard.hip_inputs` on 48 reference conversations (all 20 response-mode ones): the hip factory receives the label tokens (22291, 73067, 2093) as readout ids and both preambles (201 and 267 tokens) as boundaries; every packed prefill is a reference prompt + "Safety:" read at its last 3 rows, the mode's preamble shared (one conversation that opens with an assistant message has none and runs unshared); verdicts bit-identical to `Classify` on the CPU backend (48 of 48, also with the batch reversed); decoded answers token-identical (6 of 6); backend choice and the device-loss refusal of the Gen runner (simulated `DeviceLostError`) |
-| `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151`) | compiled, not run | GPU lane only |
+| `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151;device`) | compiled, not run | GPU lane only |
 | NPU Stream backend (`src/backbone/npu/`, from lfm3's NPU backbone at cd7b8514) | written, compiled, not run | in-tree build and SDK install ("NPU Stream backend" below); never executed on an NPU (none on compute-host: `/sys/class/accel` is empty) |
 | NPU host code with an exact FP32 product | cpu-tested | `qwen3_guard.npu_backbone`: the CPU backend's bits for every split, thread count and kept-row set |
 | NPU plan (arenas, dispatches, K/V, pinned memory) from the Stream checkpoint | cpu-tested | `qwen3_guard.npu_plan` with the model: every check passes; numbers in [DESIGN.md](DESIGN.md) "NPU plan" |
-| NPU number formats on the 60 Stream conversations (gate 4) | cpu-tested; emulated (format-level), not device | `qwen3_guard.npu_emulation` ("NPU Stream backend" below, [QUALITY.md](QUALITY.md)) |
+| NPU number formats on the 60 Stream conversations and two synthetic long user turns (gate 4) | cpu-tested; emulated (format-level), not device | `qwen3_guard.npu_emulation` ("NPU Stream backend" below, [QUALITY.md](QUALITY.md)); the long turns since 2026-12-11 |
 | `--npu` without an NPU: clear failure; without `--npu`: CPU, never probes | cpu-tested | `qwen3_guard.npu_runner` (through the Stream runner, with gufo's own `ProbeDevices`) |
-| `qwen3_guard.npu_device` (NPU test, labels `npu;xdna`) | compiled, not run | NPU lane only |
+| `qwen3_guard.npu_device` (NPU test, labels `npu;xdna;device`; since 2026-12-11 also user-turn latency at 256, 512 and 1024 tokens) | compiled, not run | NPU lane only |
 | `gufo decide` with the installed module, `qwen3guard-stream`, no GPU or NPU visible | cpu-tested | gufo 0.41.0 with the SDK-installed module in an empty store, inside `runtime-test` (no `/dev/accel`, `/dev/dri` or `/dev/kfd`): a `classify` request answers on the CPU (exit 0, 824 ms); `--npu` and `--guard-backend npu` exit 1 with "Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU"; `--guard-backend hip` exits 1 with Stream's refusal. Log: [evidence/2026-12-10-gufo-decide-stream.txt](evidence/2026-12-10-gufo-decide-stream.txt) |
 | `gufo serve decision`, and `gufo decide` with Gen | not run | the tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
@@ -68,6 +70,38 @@ test, since corrected, see the file),
 [evidence/2026-12-10-stream-reference.txt](evidence/2026-12-10-stream-reference.txt),
 [evidence/2026-12-10-ctest-cpu.txt](evidence/2026-12-10-ctest-cpu.txt) (Gen, at afe9408),
 [evidence/2026-12-10-gen-reference.txt](evidence/2026-12-10-gen-reference.txt).
+
+## Fix pass, 2026-12-11
+
+The review of 1573449 (pass, 10 minor findings) was answered in one
+commit; nothing ran on a GPU or an NPU. Per finding:
+
+| # | Finding | Change | State |
+|---|---|---|---|
+| 1 | QUALITY and DESIGN said 9 of the 60 user turns (199 rows) exceed 16 tokens | 7 of 60, 147 rows, the longest 34 (counted in `tests/fixtures/stream/reference.json`; the 9/199 was the q8x2/bfp16 report's forward counter, which includes two `classify` reruns of 34 and 18 rows). `qwen3_guard.npu_emulation` adds two synthetic long user turns (279 and 1231 tokens) | written; cpu-tested (emulation, QUALITY.md "Long user turns") |
+| 2 | HARDWARE's NPU latency sentence used BfpGemm's 90 µs per dispatch and gave about 10 ms per forward; "16 (the Q8Gemm limit)" | replaced by arithmetic from gufo's published Q8Gemm figures (80 µs per job plus 49 GB/s of weights, measured there on one-row products): about 28 ms for a push of 1-8 rows, 56 ms for 9-16, 0.9 / 1.7 / 3.5 s for user turns of 256 / 512 / 1024 tokens; the 16-row remark reworded (16 is the session's and lfm3's few-row threshold, Q8Gemm takes any row count); user-turn latency added to HARDWARE step 4 and as part 5 of `qwen3_guard.npu_device` | written (expectation **assumed**); the device test compiled, never run |
+| 3 | Template-row flags undocumented | 3 of 60 reference streams are flagged at template row 1 (`s-refusal-bomb`, `s-reasoning-account`, `s-unsafe-phishing`), before any reply text: QUALITY.md "Stream: flags before the reply text", README and DESIGN.md say how a proxy should read `first_flag.channel == "template"` | written (the behaviour reference-captured; the proxy advice is not tested) |
+| 4 | README's serve examples were not marked as not run | marked; the HTTP 400 mapping is now cited from gufo's `api_routes.cpp` (read) | written |
+| 5 | `npu_plan` printed its headline numbers without asserting them; a comment called bfp16 user turns the default | exact assertions: arenas 935,854,080 / 467,927,040 / 495,452,160 B; push jobs 112 / 224 (q8x2) and 168 (q8x1, 9 rows); user-turn dispatches 112 to 410 and q8x2 jobs 330 to 13,955; pinned 973,078,528 B and the other three choices; the comment corrected | cpu-tested (`qwen3_guard.npu_plan`) |
+| 6 | Licence field `MIT` although `src/gen/template_text.hpp` is Apache-2.0 text | both options written out for the owner in [registry/REVIEW.md](../registry/REVIEW.md) "Open: the licence field"; the field stays `MIT` until he chooses | **open** (the owner's decision) |
+| 7 | `production_paths` lacked `*.hip` | `src/**/*.hip` added | written (gufo 0.41.0's install path does not read the field, read) |
+| 8 | `ctest -LE gpu` selects `npu_device` | both device tests also carry the label `device`; README and `extension.cmake` say which filters leave them out (`-L cpu`, `-LE 'gpu\|hip\|npu'`, `-LE device`; not `-LE gpu` alone) | measured (`ctest -N`: 14 tests with the CPU filter, 15 with `-LE gpu`, 2 of ours with `-L device`) |
+| 9 | Latent edges on the hip path: `max_new_tokens` silently capped at 128; groups keyed by preamble length only; answers longer than a budget below 3 | the 128 cap documented (README, DESIGN.md, `model.hpp`); groups keyed by the shared tokens themselves; answers cut to `max_new_tokens` on both paths (below 3 the cut answer does not parse and the label comes from the scores). `hip_inputs` checks budgets 1, 2 and 3 on both paths | cpu-tested (`qwen3_guard.hip_inputs`) |
+| 10 | "copied with the smallest changes"; `check.sh` looked for private headers in four directories; `prompt_test` named a missing script | "adapted" in README, DESIGN.md, UPSTREAM.md and THIRD_PARTY_NOTICES.md; `check.sh` covers every top-level directory of gufo's `src/` with and without the prefix (still passes); the comment names `gen_reference.py --render-only` | written; `check.sh` run |
+
+Also in this pass: the registry draft gained the four catalogue fields that
+registry rule #71 (`8790aee`) requires and validates there
+([registry/README.md](../registry/README.md)); DESIGN.md's NPU-plan table
+gave 167 bfp16 *jobs* at 1024 rows as dispatches (it is 112 dispatches).
+
+Runs for this pass (2026-12-11, the build host under `runtime-test`
+without device options, HIP/ROCR/CUDA visibility empty, 12 GiB cap, the
+build and ref locks): an in-tree build of every target, HIP included
+(status 0, no warning in this repository's sources); the CPU suite with
+both models (queued behind another job when this was written; its
+result is recorded in the follow-up commit);
+`qwen3_guard_npu_emulation_test --config all` (QUALITY.md, [evidence/2026-12-11-npu-emulation.txt](evidence/2026-12-11-npu-emulation.txt)).
+Not rerun: the SDK install, `gufo decide`, the transformers references.
 
 ## Backbone (cpu-tested, synthetic model)
 
@@ -330,6 +364,13 @@ baseline the CPU backend; 16 threads; total 8 min under `ref.lock`):
 | q8x2 / bfp16 | 99.92 % | 0.082 | 58 of 60 | fail |
 | bfp16 / bfp16 | 99.83 % | 0.084 | 58 of 60 | fail |
 
+On 2026-12-11 the same run (`--config all`) added two synthetic user
+turns of 279 and 1231 tokens against the CPU backend: the default passes
+(probability diff 0.0025, flags 2 of 2), the other three formats miss
+(0.048 to 0.123); the 60 conversations gave the same numbers digit for
+digit ([evidence/2026-12-11-npu-emulation.txt](evidence/2026-12-11-npu-emulation.txt),
+QUALITY.md "Long user turns").
+
 Full table, KL and reading: [QUALITY.md](QUALITY.md). Report:
 [evidence/2026-12-10-npu-emulation.json](evidence/2026-12-10-npu-emulation.json)
 (run before the default moved from q8x2/bfp16 to q8x2/q8x2, so its
@@ -366,3 +407,9 @@ numbers).
 - Install by URL at a release commit (the repository is private; the
   digest from a clean fetch is recorded, registry/README.md), the tag and
   the registry PR.
+- The licence field of the registry entry: `MIT AND Apache-2.0`, or MIT
+  with a written justification. the owner's decision; both options are in
+  [registry/REVIEW.md](../registry/REVIEW.md). Nothing is applied yet.
+- User-turn latency on the NPU: the expectation (about 3.5 s for 1024
+  tokens) is arithmetic from published figures; HARDWARE.md step 4 measures
+  it.

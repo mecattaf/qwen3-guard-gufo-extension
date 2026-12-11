@@ -1,6 +1,6 @@
 # Hardware bring-up
 
-As of 2026-12-10. Nothing in this repository has run on a GPU or an NPU. This
+As of 2026-12-11. Nothing in this repository has run on a GPU or an NPU. This
 file says how the GPU backend for Qwen3Guard-Gen and the NPU backend for
 Qwen3Guard-Stream are to be run for the first time, and what they must show.
 Labels as in [STATUS.md](STATUS.md).
@@ -168,7 +168,7 @@ both in STATUS.md as measured, with the machine's load.
 | Number formats (q8x2, q8x1, bfp16), emulated on the CPU | cpu-tested: `qwen3_guard.npu_backbone` (synthetic) and `qwen3_guard.npu_emulation` (the 60 stream conversations): emulated (format-level), not device. Table in [QUALITY.md](QUALITY.md) |
 | Plan arithmetic (arenas, dispatches, K/V, pinned memory) | cpu-tested: `qwen3_guard.npu_plan`; numbers in [DESIGN.md](DESIGN.md) "NPU plan" |
 | `--npu` without an NPU: clear failure; without `--npu`: CPU, no probe | cpu-tested: `qwen3_guard.npu_runner` |
-| `qwen3_guard.npu_device` (the NPU test, labels `npu;xdna`) | compiled, never run |
+| `qwen3_guard.npu_device` (the NPU test, labels `npu;xdna;device`) | compiled, never run |
 | Anything on an NPU | not run: compute-host has no `/dev/accel` today |
 
 ### Before the first run
@@ -240,20 +240,43 @@ equal on >= 98 % of streams; KL against the CPU backend reported (lfm3's
 precedent 8.2e-3). The device should also match the emulation of the same
 formats to the step-2 tolerances.
 
-**4. Chunk latency, 1 and 4 streams** (part 3): the longest replies pushed
-in 16-byte chunks, one stream, then four streams pushing at once (the
-session manager serializes them). Reported, not gated (design gate 6):
-p50/p95/max per push. Context: 112 dispatches per forward (DESIGN.md "NPU
-plan"), about 90 us each for BfpGemm (gufo's docs, read), so about 10 ms
-per forward plus host attention; a push of 9-16 rows streams the q8x2
-weights twice. Compare `rows_per_forward` 8 and 16 here.
+**4. Push and user-turn latency** (parts 3 and 5): the longest replies
+pushed in 16-byte chunks, one stream, then four streams pushing at once (the
+session manager serializes them); then one `user` call each on synthetic
+user turns of at least 256, 512 and 1024 tokens (a multi-turn history of
+the fixture's exchanges, `LongTurn` in `tests/npu_eval.hpp`), twice each.
+Reported, not gated (design gate 6): p50/p95/max per push, and the time of
+each user turn. Compare `rows_per_forward` 8 and 16 here.
+
+What to expect (**assumed**: arithmetic from gufo's published Q8Gemm
+figures, not measured here). gufo's `src/platform/npu/kernels/q8gemm/README.md`
+at 06aea4c2 reports, measured on one-row products, "about 80 µs per job
+plus about 49 GB/s of weights from DDR". With the jobs and weight bytes of
+`qwen3_guard.npu_plan` for the default q8x2 format:
+
+| Forward | Jobs | Weights streamed | 80 µs x jobs | weights / 49 GB/s | Expected |
+|---|---|---|---|---|---|
+| push, 1-8 rows | 112 | 935.9 MB (892.5 MiB) | 9 ms | 19 ms | about 28 ms |
+| push, 9-16 rows | 224 | 1,871.7 MB (1785 MiB) | 18 ms | 38 ms | about 56 ms |
+| user turn, 256 tokens | 3,491 | 29.2 GB | 0.28 s | 0.60 s | about 0.9 s |
+| user turn, 512 tokens | 6,979 | 58.4 GB | 0.56 s | 1.19 s | about 1.7 s |
+| user turn, 1024 tokens | 13,955 | 116.7 GB | 1.12 s | 2.38 s | about 3.5 s |
+
+Host work (norms, RoPE, attention over the stream's K/V, the heads) comes
+on top, and a job of 8 rows may cost more than the one-row jobs the figures
+were measured on, so the real times are more likely above these than
+below: about 28 to 56 ms per push and 3 to 4 s for a 1,024-token user turn.
+Earlier versions of this file quoted BfpGemm's 90 µs per dispatch and
+"about 10 ms per forward"; that was the wrong program (the default opens
+only q8gemm) and left out the weight traffic.
 
 **5. K/V residency and replay** (part 4): four interleaved streams give each
 stream's bits from its run alone (K/V per stream in host memory, nothing
 evicted), and `replay` gives `classify`'s bits (both send the reply in one
 call).
 
-Steps 2 to 5 in one run (`--out` writes every number):
+Steps 2 to 5 in one run (`--out` writes every number; the test's parts
+1 to 5 are steps 2, 3, 4 (pushes), 5 and 4 (user turns)):
 
 ```sh
 runtime-test $ALLOW_NPU -- env GUFO_QWEN3_GUARD_STREAM_MODEL=$S \
@@ -295,5 +318,11 @@ GPU+NPU hangs with Flash resident.
 - **Overlap.** lfm3 overlaps host work with NPU dispatches across prefill
   passes; this backend runs them in turn. Add the overlap if step 4 shows
   user turns dominate.
-- **Rows per forward.** 16 (the Q8Gemm limit) or 8 (one Q8Gemm job per
-  product), from step 4.
+- **Rows per forward.** 16 (the session's default `rows_per_forward`, equal
+  to the backbone's few-row threshold `kFewRows`, lfm3's `kQ8Rows`) or 8
+  (one Q8Gemm job per product, so a push streams the weights once), from
+  step 4. 16 is not a Q8Gemm limit: Q8Gemm takes any row count and splits
+  it into jobs of 8 rows here (`plan.cpp`, from `Q8Gemm::Impl::Plan`).
+- **User turns.** If step 4 shows long user turns at seconds, as the
+  table above expects, rate long prompts on the CPU backend or overlap
+  host and NPU work (above) before Stream serves long prompts on the NPU.

@@ -20,7 +20,8 @@
 //   I3 the re-prefill path's verdicts equal GenModel::Classify on the CPU
 //      backend bit for bit (label logits, scores, mass, labels) and, with
 //      categories, token for token (greedy decoding by re-prefill against
-//      incremental decoding with the K/V cache);
+//      incremental decoding with the K/V cache), also with answer budgets
+//      of 1 to 3 tokens, which neither path exceeds;
 //   I4 backend choice and device loss: the Gen runner picks the hip factory
 //      only when a device is reported; a DeviceLostError marks the runner
 //      lost and later requests are refused without touching the backbone.
@@ -388,6 +389,33 @@ int main(int argc, char** argv) {
                std::to_string(same) + "/" + std::to_string(n) + ", " +
                std::to_string(steps) + " re-prefill steps)");
     Expect(one_row, "I3 a decode step reads one row per sequence");
+  }
+
+  // I3 small answer budgets: max_new_tokens below "Safety: <label>" (3
+  // tokens) cuts the answer on both paths alike, and the scores and label
+  // stay the verdict's.
+  {
+    const std::size_t n = std::min<std::size_t>(4, cases.size());
+    std::vector<std::vector<Message>> some(items.begin(),
+                                           items.begin() + static_cast<long>(n));
+    bool within = true, same = true, scored = true;
+    for (const int budget : {1, 2, 3}) {
+      ClassifyOptions small;
+      small.max_new_tokens = budget;
+      const auto hd = hip->ClassifyBatch(some, small);
+      within = within && hd.has_value();
+      for (std::size_t i = 0; hd && i < n; ++i) {
+        const auto c = cpu->Classify(some[i], small);
+        within = within && c && static_cast<int>(c->answer_ids.size()) <= budget &&
+                 static_cast<int>((*hd)[i].answer_ids.size()) <= budget;
+        same = same && c && BitEqual(*c, (*hd)[i], true);
+        // A cut answer does not parse; the label is then the scored one.
+        scored = scored && c && (c->parsed.safety || c->label == c->scored_label);
+      }
+    }
+    Expect(within, "I3 max_new_tokens 1, 2 and 3: no answer holds more ids than the budget");
+    Expect(same, "I3 small budgets: the re-prefill path equals Classify bit for bit");
+    Expect(scored, "I3 an answer cut before its label keeps the scored label");
   }
 
   // I4: backend choice and device loss through the Gen runner.

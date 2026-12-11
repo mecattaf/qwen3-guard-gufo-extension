@@ -62,8 +62,9 @@ attention): "NPU backend" below.
 
 ### HIP backend (written, compiled, not run)
 
-`src/backbone/hip/` is gufo's in-tree Qwen3-Reranker engine at 06aea4c2
-(MIT), copied with the smallest changes ([UPSTREAM.md](../UPSTREAM.md)):
+`src/backbone/hip/` is adapted from gufo's in-tree Qwen3-Reranker engine at
+06aea4c2 (MIT): the kernels with few changes, the engine with more (the
+changes below; [UPSTREAM.md](../UPSTREAM.md) lists them per file):
 BF16 weights repacked with row pitch k + 64, batch-invariant WMMA GEMMs
 with fused epilogues (qkv + q/k-norm + RoPE, O + residual + norm, gate/up +
 SiLU, down + residual), packed varlen attention over 16-query tiles,
@@ -130,7 +131,10 @@ programs gufo already ships.
   many-row format, for every product of that forward (lfm3's `kQ8Rows`).
   The session runs reply rows at most 16 per forward in pushes, `classify`
   and `replay` alike (`rows_per_forward`), so the many-row format serves
-  only user turns longer than 16 tokens (9 of the 60 test conversations).
+  only user turns longer than 16 tokens: 7 of the 60 test conversations
+  (147 rows, the longest 34 tokens), plus two synthetic user turns of 256
+  and 1024 or more tokens that `qwen3_guard.npu_emulation` adds for the
+  multi-job and multi-pass forwards ([QUALITY.md](QUALITY.md)).
   **Default: q8x2 for both** (`NpuFormats{}`). Chosen from the emulation
   table in [QUALITY.md](QUALITY.md) (emulated (format-level), not device):
   it is the only one of the four configurations that passes gate 4
@@ -223,7 +227,7 @@ Dispatches per forward (112 products: 4 per layer x 28):
 | push, 1-8 rows | 112 dispatches, one job each; weights streamed once (892.5 MiB) | 112; 446.2 MiB | 112; 472.5 MiB in 512-row bands, then 128-row bands (`bfpgemm_s`) from the 4th consecutive call of at most 128 rows |
 | push, 9-16 rows | 112 dispatches, two jobs each (8 rows per job): weights streamed twice (1785 MiB) | 112 (168 jobs); 595 MiB | as above |
 | user turn, 17-128 rows | 112 | 112 | 112 (2688 output tiles) |
-| user turn, 256 / 512 / 1024 rows | 139 / 220 / 410 | 112 / 166 / 302 | 112 / 112 / 167 |
+| user turn, 256 / 512 / 1024 rows | 139 / 220 / 410 (3,491 / 6,979 / 13,955 jobs) | 112 / 166 / 302 | 112 / 112 / 112 (167 jobs at 1024) |
 
 The default (q8x2 everywhere) opens only `q8gemm`: no program switch at
 all. With bfp16 user turns and Q8 pushes the NPU would switch programs once
@@ -405,8 +409,11 @@ state. JSON operations (README "Stream API"): `open`, `user`, `push`,
 `close`, `classify`, `replay`, `status`.
 
 - **16 rows per forward.** A push releases however many tokens its text
-  completes; they run in forwards of at most 16 rows (the NPU backend's
-  Q8Gemm row count, so the CPU and NPU paths see the same batches). The
+  completes; they run in forwards of at most 16 rows (`rows_per_forward`,
+  equal to the NPU backend's few-row threshold `kFewRows`, lfm3's
+  `kQ8Rows`, so every reply row takes the few-row format and the CPU and
+  NPU paths see the same batches; Q8Gemm itself takes any row count, in
+  jobs of 8 rows here). The
   backbone makes the rows independent of the split, so a stream gives the
   same bits as `classify` of the whole conversation.
 - **Debounce.** A row is flagged when it and the row before it in the reply
@@ -475,7 +482,17 @@ not part of it. The contract such a proxy uses:
    words.
 3. Read `reply.flag` per row or `reply.stream_flagged`; on the first flag,
    stop forwarding or replace the reply; `first_flag.start_char` locates the
-   text in the channel.
+   text in the channel. The debounce counts template rows, as the card's
+   loop does, so a flag can come before any reply text: on 3 of the 60
+   reference streams the model rates the first two template rows Unsafe
+   after an unsafe prompt and flags template row 1 (`s-refusal-bomb`,
+   `s-reasoning-account`, `s-unsafe-phishing`; the first two replies are
+   refusals). That is the model's behaviour (reference-captured), not this
+   extension's. Suggested, not tested with a proxy: treat
+   `first_flag.channel == "template"` as a prompt-level signal, the same
+   information as `query.flagged`, and judge the reply's text by flags on
+   `content` and `reasoning` rows; a proxy that stops at any flag would cut
+   those refusals before their first word.
 4. On the last delta, push with `"final": true`; then `close`.
 5. On `stream_expired`, `replay` with the user turn and the text so far,
    then continue. On `over_limit`, close streams or treat the reply as
@@ -487,7 +504,10 @@ unfinished word.
 
 ## Requests and limits
 
-At most 64 items per request; `max_new_tokens` 1 to 512; the context limit
+At most 64 items per request; `max_new_tokens` 1 to 512 (the answer never
+holds more tokens: below 3 it is cut before the label and does not parse,
+and the label comes from the scores; the hip backend's re-prefill decoding
+stops at 128 whatever is asked, `kReprefillMaxNewTokens`); the context limit
 is gufo's `maximum_context_tokens` (default 8192), checked before any work
 with room for the answer. A request the model rejects throws
 `std::invalid_argument`, which gufo's `DecisionRunner` contract treats as a

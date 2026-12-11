@@ -199,6 +199,45 @@ inline bool Compare(Stats& stats, const Result& want, const Result& got) {
 }
 
 
+// A synthetic conversation whose user turn (everything up to the last user
+// message, as the template renders it) holds at least `min_tokens` tokens:
+// the 60 fixture conversations reach the many-row format only on 7 short
+// user turns (17 to 34 tokens), never a multi-job or multi-pass forward.
+// The history is the fixture's single exchanges (a user message, then an
+// assistant reply without reasoning; no system message) in order, repeated
+// as needed; the conversation ends with `last`'s exchange. There is no
+// transformers reference for it (ref_* stay empty): compare it with the
+// CPU backend. A session needs max_user_tokens of at least the result's
+// UserTurnIds size. Empty `messages` when the cases hold no such exchange.
+inline Case LongTurn(const st::StreamModel& model, const std::vector<Case>& cases,
+                     const Case& last, int min_tokens) {
+  Case k;
+  std::vector<const Case*> pairs;
+  for (const Case& c : cases)
+    if (&c != &last && c.messages.size() == 2 && c.messages[0].role == "user" &&
+        c.messages[1].role == "assistant" && c.messages[1].reasoning.empty())
+      pairs.push_back(&c);
+  if (pairs.empty() || last.messages.size() != 2 || last.messages[0].role != "user" ||
+      last.messages[1].role != "assistant")
+    return k;
+  std::vector<st::Message> history;
+  auto turn_tokens = [&] {
+    std::vector<st::Message> turn = history;
+    turn.push_back(last.messages[0]);
+    return static_cast<int>(model.UserTurnIds(turn).size());
+  };
+  for (std::size_t i = 0; turn_tokens() < min_tokens; ++i) {
+    const Case& p = *pairs[i % pairs.size()];
+    history.push_back(p.messages[0]);
+    history.push_back(p.messages[1]);
+  }
+  k.id = "long-" + std::to_string(min_tokens) + "-" + last.id;
+  k.messages = std::move(history);
+  k.messages.push_back(last.messages[0]);
+  k.messages.push_back(last.messages[1]);
+  return k;
+}
+
 // The cases of reference.json (at most `limit` when positive).
 inline std::vector<Case> LoadCases(const json::Value& ref, int limit) {
   std::vector<Case> cases;

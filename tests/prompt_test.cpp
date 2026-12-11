@@ -7,8 +7,8 @@
 //
 // Without --model it takes the model directory from
 // GUFO_QWEN3_GUARD_GEN_MODEL when set (test code only). The fixture comes
-// from tools/reference/gen_render.py (transformers' apply_chat_template and
-// tokenizer), independently of the C++ template.
+// from tools/reference/gen_reference.py --render-only (transformers'
+// apply_chat_template and tokenizer), independently of the C++ template.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
