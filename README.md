@@ -13,6 +13,15 @@ watches a reply while it is written: it rates the user's prompt once, then
 every token of the reply as it arrives, and flags the reply at the first two
 risky tokens in a row, so a proxy can stop a bad reply early.
 
+**Release 0.1.0 ships Qwen3Guard-Gen-0.6B on the GPU (HIP, gfx1151) only.**
+The Stream model is not registered by this release (no CPU provider is
+shipped; its NPU path is developed on branch `npu-stream` and joins a later
+release). Everything below that mentions Stream, `--npu` or the
+`--guard-stream-*` options describes code that stays in the tree as test
+targets and is not reachable through the manifest. `--guard-backend cpu`
+is a test and reference path, never a default: without a usable GPU Gen
+refuses to start.
+
 **This is a preview.** Read "What works today" before you use it.
 
 - **gufo version:** 0.41.0 (06aea4c2), extension API 0.3.76 or newer
@@ -261,7 +270,7 @@ Suggested handling (not tested with a proxy): treat a flag whose
 
 | Option | Commands | Default | Meaning |
 |---|---|---|---|
-| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` when the build has it and a gfx1151 GPU is present, else `cpu`; Stream: `cpu` | `cpu`, `hip` (Gen only; never run yet) or `npu` (Stream only; never run yet) |
+| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` (fails when no gfx1151 GPU is found); Stream: not shipped in 0.1.0 | `cpu`, `hip` (Gen only; never run yet) or `npu` (Stream only; never run yet) |
 | `--npu` | `decide`, `serve decision` | off | Stream: run on the XDNA NPU (same as `--guard-backend npu`). Fails with a message when no NPU is found; without it Stream never looks for one |
 | `--guard-threads` | `decide`, `serve decision` | up to 16 | CPU threads (1 to 256); on the NPU backend, the host threads for norms and attention |
 | `--guard-stream-sessions` | `decide`, `serve decision` | 4 | Stream: open streams at once (1 to 64) |

@@ -60,7 +60,9 @@ ran), **not done**.
 | Claims match evidence | README and `docs/STATUS.md` label every claim; GPU and NPU backends are "written, compiled, never run"; NPU numbers from the CPU emulation are "emulated (format-level), not device"; README's serve and HTTP examples are marked as not run | read |
 | Catalogue fields (rule #71, `8790aee`) | `base_model` `Qwen3Guard 0.6B`; `quantization` `BF16`, `Q8_0 x2 (NPU)`; `drafting` `[]` (no `speculative` in `extension.json`); `image_input` false; no `variant_of`. Reasons in [README.md](README.md) | measured: the registry's `validate()`, `drafting_error()`, `index` and `check` at `8790aee` |
 
-## Open: the licence field (the owner's decision, not made here)
+## Decided: the licence field is `MIT AND Apache-2.0` (night of 2026-12-13)
+
+Chosen by following the reax entry's convention, because `src/gen/template_text.hpp` is Apache-2.0 text; the Apache-2.0 text now ships as `LICENSES/Apache-2.0.txt`. The analysis that led here is kept below.
 
 `license` is the "SPDX expression of the extension source license"
 (registry schema). The source is MIT except one file:

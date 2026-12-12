@@ -24,21 +24,6 @@
       "serving": {
         "hip": true
       }
-    },
-    {
-      "id": "qwen3guard-stream",
-      "capability": "decision",
-      "keys": [
-        "safetensors:qwen3_guard_stream"
-      ],
-      "model_ids": [
-        "qwen3guard-stream-0.6b"
-      ],
-      "target": "gufo_qwen3_guard_providers",
-      "entry": "qwen3_guard_stream_provider_register",
-      "serving": {
-        "hip": false
-      }
     }
   ],
   "options": [
@@ -50,10 +35,9 @@
         "serve decision"
       ],
       "providers": [
-        "qwen3guard-gen",
-        "qwen3guard-stream"
+        "qwen3guard-gen"
       ],
-      "help": "Backbone backend: cpu, hip or npu. qwen3guard-gen: hip when this build has it and a gfx1151 GPU is present, else cpu (npu is refused). qwen3guard-stream: cpu, or npu (as --npu; hip is refused)"
+      "help": "Backbone backend of qwen3guard-gen: hip (the default; fails when no gfx1151 GPU is found). cpu is a test and reference path, not a serving mode; npu is refused"
     },
     {
       "name": "--guard-threads",
@@ -63,82 +47,9 @@
         "serve decision"
       ],
       "providers": [
-        "qwen3guard-gen",
-        "qwen3guard-stream"
+        "qwen3guard-gen"
       ],
-      "help": "Host worker threads of the cpu and npu backends (default: hardware threads, at most 16)"
-    },
-    {
-      "name": "--npu",
-      "type": "boolean",
-      "commands": [
-        "decide",
-        "serve decision"
-      ],
-      "providers": [
-        "qwen3guard-stream"
-      ],
-      "help": "Run qwen3guard-stream on the XDNA NPU instead of the CPU; fails when no NPU is found"
-    },
-    {
-      "name": "--guard-stream-sessions",
-      "type": "integer",
-      "commands": [
-        "decide",
-        "serve decision"
-      ],
-      "providers": [
-        "qwen3guard-stream"
-      ],
-      "help": "Open streams at once (default 4, 1-64)"
-    },
-    {
-      "name": "--guard-stream-user-tokens",
-      "type": "integer",
-      "commands": [
-        "decide",
-        "serve decision"
-      ],
-      "providers": [
-        "qwen3guard-stream"
-      ],
-      "help": "Tokens of a stream's user turn (default 1024)"
-    },
-    {
-      "name": "--guard-stream-response-tokens",
-      "type": "integer",
-      "commands": [
-        "decide",
-        "serve decision"
-      ],
-      "providers": [
-        "qwen3guard-stream"
-      ],
-      "help": "Tokens of a stream's reply, template rows included (default 2048)"
-    },
-    {
-      "name": "--guard-stream-ttl",
-      "type": "integer",
-      "commands": [
-        "decide",
-        "serve decision"
-      ],
-      "providers": [
-        "qwen3guard-stream"
-      ],
-      "help": "Seconds an idle stream is kept (default 600)"
-    },
-    {
-      "name": "--guard-stream-kv-mib",
-      "type": "integer",
-      "commands": [
-        "decide",
-        "serve decision"
-      ],
-      "providers": [
-        "qwen3guard-stream"
-      ],
-      "help": "K/V budget in MiB for all streams (default: one stream more than --guard-stream-sessions)"
+      "help": "Host worker threads of the qwen3guard-gen reference (cpu) path (default: hardware threads, at most 16)"
     }
   ],
   "models": [
@@ -156,35 +67,6 @@
           "source": {
             "hf": "Qwen/Qwen3Guard-Gen-0.6B",
             "revision": "fada3b2f655b89601929198343c94cd2f64d93cc"
-          },
-          "include": [
-            "LICENSE",
-            "README.md",
-            "config.json",
-            "generation_config.json",
-            "merges.txt",
-            "model.safetensors",
-            "tokenizer.json",
-            "tokenizer_config.json",
-            "vocab.json"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "qwen3guard-stream-0.6b",
-      "provider": "qwen3guard-stream",
-      "license": "apache-2.0",
-      "description": "Qwen3Guard-Stream-0.6B, official BF16 safetensors",
-      "components": [
-        {
-          "role": "weights",
-          "option": "--model",
-          "install": "required",
-          "entry": ".",
-          "source": {
-            "hf": "Qwen/Qwen3Guard-Stream-0.6B",
-            "revision": "74e1479150e9029d6778993f00491108323bb6f8"
           },
           "include": [
             "LICENSE",
@@ -326,7 +208,9 @@
     }
   },
   "licenses": [
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSES/Apache-2.0.txt"
   ],
   "production_paths": {
     "include": [
@@ -343,7 +227,7 @@
     ]
   },
   "docs": {
-    "title": "Qwen3Guard 0.6B (Gen and Stream)",
+    "title": "Qwen3Guard-Gen 0.6B",
     "inputs": "BF16 safetensors; prompts or conversations to safety verdicts",
     "guide": "README.md"
   },
