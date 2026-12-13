@@ -3,6 +3,11 @@
 
     python3 -I tools/reference/gen_reference.py --model DIR \
         --eval tests/fixtures/eval --out OUT_DIR [--limit N] [--render-only]
+        [--ids-file tests/fixtures/sizes/gen-ids.txt]
+
+--ids-file names the subset (one row id per line, in the order to run); it
+restricts both render.json and reference.json. Single-file and sharded
+checkpoints (model.safetensors.index.json) are both read.
 
 Writes OUT_DIR/render.json (the chat template's own rendering and token ids
 of every eval row: tests/prompt_test.cpp) and OUT_DIR/reference.json (FP32
@@ -45,6 +50,36 @@ MAX_NEW = 128
 def read_jsonl(path):
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def read_ids(path):
+    with open(path, encoding="utf-8") as f:
+        return [l.strip() for l in f if l.strip()]
+
+
+def open_tensor(model_dir, name):
+    """One tensor (float32) from a single-file or sharded checkpoint, or None."""
+    from safetensors import safe_open
+    index = os.path.join(model_dir, "model.safetensors.index.json")
+    if os.path.exists(index):
+        with open(index, encoding="utf-8") as f:
+            wm = json.load(f)["weight_map"]
+        if name not in wm:
+            return None
+        path = os.path.join(model_dir, wm[name])
+    else:
+        path = os.path.join(model_dir, "model.safetensors")
+    with safe_open(path, "pt") as st:
+        return st.get_tensor(name).float() if name in set(st.keys()) else None
+
+
+def weight_files(model_dir):
+    index = os.path.join(model_dir, "model.safetensors.index.json")
+    if os.path.exists(index):
+        with open(index, encoding="utf-8") as f:
+            names = sorted(set(json.load(f)["weight_map"].values()))
+        return ["model.safetensors.index.json"] + names
+    return ["model.safetensors"]
 
 
 def sha256(path):
@@ -168,6 +203,8 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--render-only", action="store_true")
+    ap.add_argument("--ids-file", default="")
+    ap.add_argument("--hash-weights", action="store_true")
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     os.makedirs(a.out, exist_ok=True)
@@ -185,10 +222,22 @@ def main():
     for name, gen in sets:
         for r in read_jsonl(os.path.join(a.eval, name)):
             rows.append((name, gen, r))
+    if a.ids_file:
+        want = read_ids(a.ids_file)
+        by = {}
+        for name, gen, r in rows:
+            if gen:
+                by.setdefault(r["id"], (name, gen, r))
+        missing = [i for i in want if i not in by]
+        if missing:
+            sys.exit(f"--ids-file: ids not in the Gen rows: {missing[:5]}")
+        rows = [by[i] for i in want]
 
     inputs = {name: sha256(os.path.join(a.eval, name)) for name, _ in sets}
     model_files = {f: sha256(os.path.join(a.model, f))
                    for f in ("tokenizer.json", "tokenizer_config.json", "config.json")}
+    if a.hash_weights:
+        model_files.update({f: sha256(os.path.join(a.model, f)) for f in weight_files(a.model)})
     import transformers
     env = {"transformers": transformers.__version__, "torch": torch.__version__,
            "python": sys.version.split()[0], "threads": a.threads}
@@ -223,16 +272,13 @@ def main():
     if a.render_only:
         return
 
-    from safetensors import safe_open
     model = AutoModelForCausalLM.from_pretrained(
         a.model, dtype=torch.float32, attn_implementation="eager", local_files_only=True)
     model.eval()
     emb = model.get_input_embeddings().weight
     head = model.get_output_embeddings().weight
-    with safe_open(os.path.join(a.model, "model.safetensors"), "pt") as st:
-        keys = set(st.keys())
-        stored = st.get_tensor("lm_head.weight").float() if "lm_head.weight" in keys else None
-        stored_emb = st.get_tensor("model.embed_tokens.weight").float()
+    stored = open_tensor(a.model, "lm_head.weight")
+    stored_emb = open_tensor(a.model, "model.embed_tokens.weight")
     tie = {
         "config_tie_word_embeddings": bool(model.config.tie_word_embeddings),
         "head_shares_embedding_storage": head.data_ptr() == emb.data_ptr(),
@@ -245,7 +291,8 @@ def main():
     print("tie:", json.dumps(tie), flush=True)
 
     ref = {"schema": "qwen3_guard.gen-reference.v1", "env": env, "inputs": inputs,
-           "model_files": model_files, "precision": "float32 (bf16 weights widened), eager attention",
+           "model_files": model_files, "ids_file": a.ids_file and os.path.basename(a.ids_file),
+           "precision": "float32 (bf16 weights widened), eager attention",
            "tie": tie, "label_tokens": render["label_tokens"], "max_new_tokens": MAX_NEW,
            "cases": []}
     t0 = time.time()
