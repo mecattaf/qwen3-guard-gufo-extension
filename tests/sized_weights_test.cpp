@@ -287,6 +287,7 @@ int main() {
       continue;
     }
     gufo::models::qwen3_guard::backbone::Config cfg;
+    err.clear();
     auto ws = WeightSet::Open(d.string(), &err);
     bool ok = ws != nullptr &&
               gufo::models::qwen3_guard::backbone::ReadConfig(d.string(), &cfg, &err);
