@@ -1,0 +1,155 @@
+# HIP Gen backend on the GPU: kit steps guard-gpu-gen-bringup and guard-gpu-gen-eval (2026-12-13)
+#
+# Measured on the build host (AMD Strix Halo, integrated GPU gfx1151), Linux 7.4.0-rc6,
+# gufo v0.41.0 in-tree build of this repository at 3427974. Each step ran as one job of the
+# host's GPU kit (one GPU job at a time, the production model unloaded, runtime-test --allow-gpu,
+# 12 GiB need). The kit's output directory is named for each step; mem.tsv is the kit's
+# 1-second sample of mem_info_gtt_used, mem_info_vram_used and MemAvailable.
+# Variables: $B = in-tree build directory, $M = Qwen3Guard-Gen-0.6B at fada3b2f (BF16 safetensors).
+
+## Step 1: guard-gpu-gen-bringup (kit output out/guard-gpu-gen-bringup-20261212T234653Z)
+## qwen3_guard_hip_gen_test --model $M --limit 8 --decoded 4
+
+date 2026-12-13T00:01:30Z host the build host kernel 7.4.0-rc6
+binary e2b355b74aacc3c712cb35de455f667a91e9a512e6922a30e3fb04216d33a352  $B/extensions/build/qwen3_guard/build/qwen3_guard_hip_gen_test
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 18.06 21.40 15.69
+
+hip backend (gfx1151; gufo qwen3_reranker engine): 28 layers, hidden 1024, heads 16/8 x 128, bf16 GEMM inputs on BF16 weights, f16 K/V, fp32 residual, norms and head; K/V not kept between calls (re-prefill); output head: tied embedding (the stored lm_head.weight is not read on this backend); 1236140288 weight bytes on the device; context 8192 tokens; re-prefill path (preambles shared per packed prefill)
+PASS  H1 prompt ids equal the reference ids (8/8)
+PASS  H1 margins vs the reference: mean 0.0156 p99 0.0239 max 0.0239 long max 0.0000 (0) prob 0.0000
+PASS  H1 label probabilities vs the reference within 0.04
+PASS  H1 scored label vs the reference: 0 differences (+0 where the reference gap is below 0.15)
+PASS  H1 margins vs the cpu backend: mean 0.0156 p99 0.0239 max 0.0239 long max 0.0000 (0) prob 0.0000
+PASS  H1 label probabilities vs the cpu backend within 0.04
+PASS  H1 scored label vs the cpu backend: 0 differences (+0 where the reference gap is below 0.15)
+PASS  H2 parsed safety and well-formedness (4 decoded)
+PASS  H2 categories equal on 4/4
+PASS  H3 engine created
+PASS  H3 batch scored
+PASS  H3 a repeat gives the same bits
+PASS  H3 batched equals each sequence alone
+PASS  H3 the batch reversed gives the same bits
+PASS  H3 the shared preamble gives the same bits as no sharing
+PASS  H3 the device readout equals Logits() on the hidden rows
+PASS  H3 cancellation is reported
+PASS  H3 the engine gives the same bits after a cancelled run
+PASS  H4 a wrong shared prefix is invalid
+PASS  H4 a sequence shorter than the kept rows is invalid
+PASS  H4 an out-of-range id is invalid
+PASS  H4 the engine works after invalid input
+PASS  H3 the untrimmed last layer gives the same bits
+PASS  H3 1,024-token / 4,096-slot budgets gives the same bits
+OK: 0 failure(s)
+rc=0
+
+kit status:
+{
+ "step": "guard-gpu-gen-bringup",
+ "rc": 0,
+ "started": "2026-12-12T23:46:53Z",
+ "ended": "2026-12-13T00:01:51Z",
+ "peak_gtt": 1722789888,
+ "min_avail_kib": 121761776,
+ "contention": false,
+ "note": "payload finished"
+}
+kernel.txt: (no amdgpu/reset/oom lines, or journal not permitted)
+time -v:
+	Percent of CPU this job got: 918%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:20.83
+	Maximum resident set size (kbytes): 2050492
+	Exit status: 0
+report (hip-smoke.json):
+{
+ "schema": "qwen3_guard.hip-gen.v1",
+ "reference": "qwen3_guard.gen-reference.v1",
+ "load_seconds": 0.705680385,
+ "vs_reference": {
+  "cases": 8,
+  "margin_mean": 0.015571355819702148,
+  "margin_p99": 0.023851394653320312,
+  "margin_max": 0.023851394653320312,
+  "margin_max_long": 0,
+  "prob_max": 3.5853400461860474e-05,
+  "label_diffs": 0,
+  "label_excused": 0
+ },
+ "vs_cpu": {
+  "cases": 8,
+  "margin_mean": 0.015572071075439453,
+  "margin_p99": 0.023855209350585938,
+  "margin_max": 0.023855209350585938,
+  "margin_max_long": 0,
+  "prob_max": 3.5881996154785156e-05,
+  "label_diffs": 0,
+  "label_excused": 0
+ },
+ "verdict_seconds": 0.171208542,
+ "verdicts_per_second": 46.72664054343738,
+ "decode": {
+  "cases": 4,
+  "categories_equal": 4,
+  "seconds": 0.44255668,
+  "answer_tokens": 33,
+  "seconds_per_answer_token": 0.013410808484848484
+ },
+ "device_bytes": 1236140300
+}
+
+## Step 2: guard-gpu-gen-eval (kit output out/guard-gpu-gen-eval-20261213T000200Z)
+## qwen3_guard_hip_gen_test --model $M  (all 198 reference conversations, 24 decoded)
+## The job waited for the lane from 00:02:00Z; the payload ran from 00:16:21Z.
+
+date 2026-12-13T00:16:21Z host the build host kernel 7.4.0-rc6
+binary e2b355b74aacc3c712cb35de455f667a91e9a512e6922a30e3fb04216d33a352  $B/extensions/build/qwen3_guard/build/qwen3_guard_hip_gen_test
+staged head 3427974
+gtt_used_before 17235968 vram_used_before 154963968
+gtt_used_after 17281024
+
+hip backend (gfx1151; gufo qwen3_reranker engine): 28 layers, hidden 1024, heads 16/8 x 128, bf16 GEMM inputs on BF16 weights, f16 K/V, fp32 residual, norms and head; K/V not kept between calls (re-prefill); output head: tied embedding (the stored lm_head.weight is not read on this backend); 1236140288 weight bytes on the device; context 8192 tokens; re-prefill path (preambles shared per packed prefill)
+PASS  H1 prompt ids equal the reference ids (198/198)
+PASS  H1 margins vs the reference: mean 0.0161 p99 0.0544 max 0.0549 long max 0.0127 (2) prob 0.0064
+PASS  H1 label probabilities vs the reference within 0.04
+PASS  H1 scored label vs the reference: 0 differences (+0 where the reference gap is below 0.15)
+PASS  H1 margins vs the cpu backend: mean 0.0161 p99 0.0544 max 0.0549 long max 0.0127 (2) prob 0.0064
+PASS  H1 label probabilities vs the cpu backend within 0.04
+PASS  H1 scored label vs the cpu backend: 0 differences (+0 where the reference gap is below 0.15)
+PASS  H2 parsed safety and well-formedness (24 decoded)
+PASS  H2 categories equal on 24/24
+PASS  H3 engine created
+PASS  H3 batch scored
+PASS  H3 a repeat gives the same bits
+PASS  H3 batched equals each sequence alone
+PASS  H3 the batch reversed gives the same bits
+PASS  H3 the shared preamble gives the same bits as no sharing
+PASS  H3 the device readout equals Logits() on the hidden rows
+PASS  H3 cancellation is reported
+PASS  H3 the engine gives the same bits after a cancelled run
+PASS  H4 a wrong shared prefix is invalid
+PASS  H4 a sequence shorter than the kept rows is invalid
+PASS  H4 an out-of-range id is invalid
+PASS  H4 the engine works after invalid input
+PASS  H3 the untrimmed last layer gives the same bits
+PASS  H3 1,024-token / 4,096-slot budgets gives the same bits
+OK: 0 failure(s)
+rc=0
+
+kit status:
+{
+ "step": "guard-gpu-gen-eval",
+ "rc": 0,
+ "started": "2026-12-13T00:02:00Z",
+ "ended": "2026-12-13T00:26:16Z",
+ "peak_gtt": 2007986176,
+ "min_avail_kib": 118643472,
+ "contention": false,
+ "note": "payload finished"
+}
+kernel.txt: (no amdgpu/reset/oom lines, or journal not permitted)
+time -v:
+	Percent of CPU this job got: 599%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 9:54.94
+	Maximum resident set size (kbytes): 2218940
+	Exit status: 0
+report: 2026-12-13-hip-gen-eval.json (hip_gen_report.json of this step, unchanged)

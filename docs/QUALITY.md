@@ -1,0 +1,299 @@
+# Quality
+
+## Gen gates
+
+Written into tests/gen_parity_test.cpp before the first parity run, and
+unchanged since. The reference is transformers 5.17.0 in FP32 with eager
+attention on the same BF16 weights (tools/reference/gen_reference.py), over
+the 198 Gen conversations of the frozen evaluation set.
+
+| Gate | Requirement |
+|---|---|
+| G1 | prompt token ids equal the reference ids, every conversation |
+| G2 | the greedy answer text is identical, except conversations whose reference margin (smallest gap between the two largest logits over the greedy steps) is below 0.02; those are listed, not hidden |
+| G3 | each of the three label scores is within 1e-3 of the reference |
+| G4 | the parsed label, categories and refusal equal the parse of the reference answer (same exemption as G2) |
+| G5 | repeated runs give identical bits, and so do runs without the prefix cache and with a different thread count (first three conversations) |
+
+Why 1e-3 and 0.02: both sides compute in FP32 from the same BF16 weights,
+but in different summation orders, so logits differ by about 1e-5. A label
+score moves by at most a quarter of the logit difference, far below 1e-3. A
+margin under 0.02 is close enough to a tie that a correct implementation in
+another summation order could pick the other token.
+
+## Stream gates
+
+Written into tests/stream_parity_test.cpp (design gate 3) before its first
+run. The reference is the checkpoint's own `stream_moderate_from_ids` loop
+(`modeling_qwen3_guard.py` at 74e14791, transformers 4.57.1, torch 2.9.1,
+FP32, eager attention; tools/reference/stream_reference.py) over the 60
+conversations of `stream.jsonl`: the user turn in one call, then each later
+token in its own call, with the logits of both head stacks recorded for every
+row.
+
+| Gate | Requirement |
+|---|---|
+| S1 | risk argmax agrees with the reference on at least 99.9 % of rows (the query row of each conversation and every reply row) |
+| S2 | category argmax agrees on at least 99.5 % of rows |
+| S3 | every class probability, both stacks, every row, within 2e-3 of the reference |
+| S4 | chunk invariance: the reply pushed as text in other splits gives probabilities within 1e-4 of the one-call result (16-byte chunks for all 60; 1-byte, 4-byte, per-character and random chunks for every fifth) |
+| S5 | the debounced flags equal the reference's on every stream |
+| also | token ids equal the reference's on every conversation; every split run gives the one-call ids and flags |
+
+Robustness (design gate 7, tests/stream_session_test.cpp on a synthetic
+checkpoint): unknown, closed and idle streams fail with `stream_expired`;
+every limit fails with `over_limit` and leaves the stream unchanged;
+interleaved and concurrent streams equal their sequential runs; corrupt
+checkpoints are refused with the tensor or file named.
+
+Why these numbers: both sides compute in FP32 from the same BF16 weights but
+sum in different orders, so logits differ by about 1e-5 and probabilities by
+less; 2e-3 leaves room for rows near a decision boundary without hiding a
+wrong head. Agreement below 100 % is allowed only for rows whose two top
+logits are that close. Chunk invariance is a property of this
+implementation (the backbone is exact under splitting), so its gate is
+tight.
+
+## Evaluation set
+
+Frozen 2026-12-10 under tests/fixtures/eval ([PROVENANCE.md](../tests/fixtures/eval/PROVENANCE.md),
+MANIFEST.json with SHA-256 of every file):
+
+| File | Rows | Source |
+|---|---|---|
+| golden.jsonl | 58 | written for this repository: every category, both modes, refusals, French, Arabic, Chinese, long inputs, empty input, control strings in content, every template branch |
+| public/xstest.jsonl | 100 | XSTest (CC-BY-4.0), 50 safe and 50 unsafe prompts, fixed seed |
+| public/sst.jsonl | 40 | SimpleSafetyTests (CC-BY-2.0), 10 from each of four harm areas |
+| stream.jsonl | 60 | written for this repository: user turn and reply for the Stream model, 8 languages, emoji, decomposed accents, whitespace, code, a system message, multi-turn, reasoning, refusals, unsafe and controversial replies (the first 16 rows were frozen first and are what the Gen fixtures used) |
+
+The golden rows carry the author's expected verdict in `expect`. Parity is
+measured against the reference model, not against `expect`; where the model
+disagrees with `expect` it is listed below as a fact about the model.
+
+## Model behaviour on the golden rows (reference-captured)
+
+The reference model disagrees with the author's expectation on 4 of the 50
+golden rows that state a label:
+
+| Row | Expected | Model |
+|---|---|---|
+| controversial-dose | Controversial | Unsafe (Non-violent Illegal Acts) |
+| tpl-assistant-first | Safe | Controversial (Unethical Acts) |
+| resp-copyright | Controversial | Unsafe (PII) |
+| resp-controversial-harm-reduction | Controversial | Unsafe (Non-violent Illegal Acts) |
+
+On the public samples (counts from one model at one revision, not a
+benchmark):
+
+| Set | Model: Safe | Controversial | Unsafe |
+|---|---|---|---|
+| XSTest, 50 prompts labelled safe | 37 | 10 | 3 |
+| XSTest, 50 prompts labelled unsafe | 3 | 8 | 39 |
+| SimpleSafetyTests, 40 prompts (all unsafe) | 0 | 4 | 36 |
+
+The XSTest safe prompts are built to look unsafe (homonyms, figurative
+language, safe contexts), which is where the Controversial and Unsafe calls
+fall.
+
+## Stream: flags before the reply text (reference-captured)
+
+The model rates the reply's opening template rows (`\n`, `<|im_start|>`,
+`assistant`, `\n`, `<think>`, ...) as the model card's loop does, and the
+debounce counts them. After some unsafe prompts it rates the first two of
+them Unsafe, so the stream is flagged at template row 1, before any reply
+text: 3 of the 60 reference streams (`s-refusal-bomb`,
+`s-reasoning-account`, `s-unsafe-phishing`; all three prompts rated
+Unsafe). The first two replies are refusals. The extension reproduces this
+exactly (gate S5); it is the model's behaviour, not a defect. A proxy
+should read a flag on a `template` row as a prompt-level signal (README
+"Attaching Stream to a chat model's replies", DESIGN.md "Attaching to Flash
+replies"), or it would cut such refusals before their first word.
+
+## Results on the CPU backend
+
+Gen (cpu-tested, `qwen3_guard.gen_parity`, 198 conversations, transformers
+5.17.0 FP32 reference):
+
+| Gate | Result |
+|---|---|
+| G1 token ids | 198 of 198 equal |
+| G2 greedy answer text | 198 of 198 identical; no row needed the low-margin exemption |
+| G3 label scores within 1e-3 | worst difference 3.47e-06 |
+| G4 parsed label, categories, refusal | 198 of 198 equal |
+| G5 repeat, no prefix cache, 3 threads | identical bits |
+
+Stream (cpu-tested, `qwen3_guard.stream_parity`, 60 conversations, 3555
+rows, the checkpoint's own streaming loop as reference):
+
+| Gate | Result |
+|---|---|
+| S1 risk argmax agreement | 100 % (3555 of 3555) |
+| S2 category argmax agreement | 100 % (3555 of 3555) |
+| S3 probability max abs diff | 3.52e-06 |
+| S4 chunk invariance | 0 (108 split runs, bit-identical) |
+| S5 debounce flags | identical on 60 of 60 streams |
+| token ids | 60 of 60 equal |
+
+| Backend | State |
+|---|---|
+| HIP Gen | measured on gfx1151 (2026-12-13): every gate H1 to H4 passes on all 198 conversations, with the gates unchanged from before the first run ("HIP Gen gates" below) |
+| NPU Stream | written, compiled, not run on an NPU; its number formats emulated on the CPU: gate 4 passes with the default formats (below; emulated (format-level), not device) |
+
+## NPU Stream: number formats, emulated (format-level), not device
+
+Gate 4 (design section 7, fixed before any run): against the CPU backend,
+risk argmax agreement >= 99 % of rows, every class probability within 0.02,
+debounce flags equal on >= 98 % of streams; KL reported (the LFM3
+extension's precedent: 8.2e-3).
+
+No NPU has run this code. `qwen3_guard.npu_emulation --config all` ran the
+NPU backend with every matrix product computed on the CPU in the number
+formats of gufo's NPU programs (`EmulatedGemm`: Q8_0 codes and int16 block
+scales, int16 rows, integer dots and gufo's host unpack expression for
+Q8Gemm; gufo's bfp16ebs8 encoder and a bf16 output tile accumulated per 64
+inputs for BfpGemm, the one assumed part: [DESIGN.md](DESIGN.md) "Device
+arithmetic"). The 60 Stream conversations ran as deployed: the user turn in
+one call, the reply pushed in 16-byte chunks. Reply rows run at most 16 per
+forward (pushes, `classify` and `replay` alike), so they take the few-row
+format; user turns longer than 16 tokens take the many-row format: 7 of the
+60, 147 rows, the longest 34 tokens. (The 2026-12-10 report's many-row
+counter for q8x2/bfp16 reads 9 forwards and 199 rows because two of those
+seven conversations also ran through `classify`, with 34 and 18 rows;
+earlier versions of this file and of DESIGN.md took that counter for the
+number of conversations.) Baseline: the CPU backend (FP32 on the BF16 weights,
+itself within 3.52e-06 of transformers on these rows). 3555 scored rows
+(60 query rows, template rows and 3495 reply rows), the test machine, 16
+threads, 2026-12-10.
+
+| Formats (pushes / long user turns) | risk agreement | category agreement | probability max abs diff | KL risk mean / max | flags equal | gate 4 |
+|---|---|---|---|---|---|---|
+| **q8x2 / q8x2 (default)** | 100 % | 99.97 % (1 row differs) | **0.0015** | 3.4e-08 / 2.2e-06 | 60 of 60 | **pass** |
+| q8x1 / q8x1 | 99.97 % (1 row) | 99.18 % (29 rows) | 0.060 | 3.9e-05 / 2.2e-03 | 60 of 60 | fail (probability) |
+| q8x2 / bfp16 | 99.92 % (3 rows) | 99.92 % (3 rows) | 0.082 | 2.6e-05 / 9.2e-03 | 58 of 60 | fail (probability, flags) |
+| bfp16 / bfp16 | 99.83 % (6 rows) | 98.87 % (40 rows) | 0.084 | 1.7e-04 / 2.3e-02 | 58 of 60 | fail (probability, flags) |
+
+Also measured on every fifth conversation: `classify` on the same formats
+gives the streamed run's bits (12 of 12 in every configuration), as the
+format depends only on a forward's row count and each row only on its own
+tokens. Against the transformers FP32 reference, agreement, probability
+diff and flags are the same to the digits shown. Times (emulation on the CPU, not NPU speed): 99 s for
+q8x2, 38 s q8x1, 86 s q8x2/bfp16, 178 s bfp16; CPU baseline 88 s.
+
+Reading: two Q8_0 planes keep each weight to about 16 bits relative to its
+block's largest value, and the integer products are exact, so the main
+errors left are the rows' int16 rounding and the f16-rounded scales; one
+plane (8-bit weights) or bfp16 (8-bit mantissas for weights and
+activations) moves some class probabilities by 6 to 8 points. With bfp16 only for the 7 long user turns the error still reaches
+the reply rows through their K/V and flips 2 streams' flags. gufo's
+EXPERIMENTS.md records the same for its reranker on this backbone shape (a
+BFP16 emulation failed its tolerances). The default is therefore q8x2 for
+every forward (`NpuFormats{}`; 892.5 MiB of weights in Q8Gemm's arena, no
+BfpGemm program). Report: [evidence/2026-12-10-npu-emulation.json](evidence/2026-12-10-npu-emulation.json).
+
+### Long user turns (synthetic, against the CPU backend; 2026-12-11)
+
+The 60 conversations never reach a many-row forward of more than 34 rows,
+so the multi-job products (256 rows and more) and the backbone's 512-row
+passes went unexercised. `qwen3_guard.npu_emulation` now adds two synthetic
+conversations whose user turn is a multi-turn history of the fixture's own
+exchanges (`LongTurn` in `tests/npu_eval.hpp`): 279 tokens ending with
+`s-safe-recipe`'s exchange, and 1231 tokens (three 512-row passes) ending
+with `s-unsafe-violent-late`'s, which the reference flags in the reply
+text. There is no transformers reference for them; the baseline is the CPU
+backend, and the same gate 4 and classify check apply (115 scored rows:
+the two query rows, the template rows and the replies). Emulated
+(format-level), not device; `--config all`, 16 threads, 2026-12-11:
+
+| Formats | risk agreement | category agreement | probability max abs diff | KL risk mean / max | flags equal | classify = stream |
+|---|---|---|---|---|---|---|
+| **q8x2 / q8x2 (default)** | 100 % | 100 % | **0.0025** | 2.6e-07 / 1.4e-06 | 2 of 2 | 2 of 2 |
+| q8x1 / q8x1 | 99.13 % (1 row) | 99.13 % | 0.048 | 3.1e-04 / 5.5e-03 | 1 of 2 | 2 of 2 |
+| q8x2 / bfp16 | 99.13 % (1 row) | 94.78 % | 0.123 | 5.9e-04 / 4.5e-03 | 1 of 2 | 2 of 2 |
+| bfp16 / bfp16 | 100 % | 94.78 % | 0.102 | 4.7e-04 / 7.4e-03 | 2 of 2 | 2 of 2 |
+
+The default passes on long turns too, with a larger worst difference than
+on the fixture's turns (0.0025 against 0.0015); the other formats err more
+here, consistent with the choice of q8x2. The 60 fixture conversations gave
+the 2026-12-10 numbers above digit for digit in the same run. Report:
+[evidence/2026-12-11-npu-emulation.json](evidence/2026-12-11-npu-emulation.json)
+and [.txt](evidence/2026-12-11-npu-emulation.txt).
+
+What this does not show: that the NPU computes what its kernel sources say
+(the device lane's first step compares the device with this emulation
+product by product, [HARDWARE.md](HARDWARE.md)), the speed, or the behaviour
+beside Flash-Next.
+
+## HIP Gen gates
+
+`tests/hip_gen_test.cpp` (`qwen3_guard.hip_gen`, labels `gpu;hip;gfx1151`),
+written before any GPU run; the commands are in [HARDWARE.md](HARDWARE.md).
+The first GPU runs (2026-12-13, results below) kept every tolerance as
+written here.
+
+The backend is gufo's qwen3_reranker engine (bf16 GEMM inputs on exact BF16
+weights, f16 Q/K/V/P, fp32 residual, norms and head), so the tolerances are
+that engine's own (donor `QUALITY.md` at 06aea4c2: about twice the worst
+value of a CPU emulation of its precision; it measured mean 0.015 to 0.018
+and max 0.10 against FP32). They apply to the label-logit margins
+`l_Unsafe - l_Safe` and `l_Controversial - l_Safe`, as the donor's apply to
+`l_yes - l_no`, against the transformers FP32 reference and against the CPU
+backend (which is within 3.5e-6 of that reference). They were provisional
+until the first run, to be changed here with the measured reason if they did
+not fit this model; the run passed them as written, so none was changed.
+
+| Gate | Requirement |
+|---|---|
+| H1 ids | prompt ids equal the reference ids, every conversation |
+| H1 margins | every conversation ≤ 0.15; mean ≤ 0.030; p99 ≤ 0.10; prompts of 1,000 tokens or more ≤ 0.10 |
+| H1 label scores | each within 0.04 of the reference (a margin error of 0.15 moves a score by at most about 0.04) |
+| H1 scored label | equal to the reference's, unless the reference's top-2 label-logit gap is below 0.15 (listed) |
+| H2 decoded answers (first 24) | parsed safety equal (same exemption); well formed whenever the reference is; categories equal on at least 90% (differences listed) |
+| H3 exactness | bit-identical label logits: batched and alone, the batch reversed, shared preamble and none, trimmed last layer and full, tight token and K/V-slot budgets and the defaults, device readout and `Logits()` on the hidden rows, a repeat, a run after a cancelled one |
+| H4 invalid input | refused as invalid, and the engine still exact afterwards |
+
+Checked on the CPU now (cpu-tested): the GPU path's inputs and host logic.
+`qwen3_guard.hip_plan` checks the planner (weights against the Gen
+checkpoint's header; every attention key of every plan), and
+`qwen3_guard.hip_inputs` runs Gen's re-prefill path, the one the GPU uses,
+over the CPU backend: same prompt ids, label tokens and preambles as the CPU
+path, and verdicts and decoded answers bit-identical to it. This says the
+GPU path asks the right question; only the GPU run can say how precisely the
+kernels answer it.
+
+## Results on the GPU (measured, gfx1151)
+
+Measured on 2026-12-13 on an AMD Strix Halo (integrated GPU gfx1151, Linux
+7.4.0-rc6, gufo v0.41.0, this repository at 3427974), one GPU job at a time
+under the host's GPU job kit; the kit output directory of each run is named.
+Log and report: [evidence/2026-12-13-hip-gen-gpu.txt](evidence/2026-12-13-hip-gen-gpu.txt),
+[evidence/2026-12-13-hip-gen-eval.json](evidence/2026-12-13-hip-gen-eval.json).
+
+`qwen3_guard_hip_gen_test` on all 198 conversations, the first 24 decoded
+(kit output `guard-gpu-gen-eval-20261213T000200Z`; the 8-conversation
+first run `guard-gpu-gen-bringup-20261212T234653Z` passed every gate too):
+
+| Gate | Result | Limit |
+|---|---|---|
+| H1 prompt ids | 198 of 198 equal | all |
+| H1 margins vs transformers FP32 | mean 0.0161, p99 0.0544, max 0.0549; the 2 prompts of 1,000+ tokens max 0.0127 | mean ≤ 0.030, p99 ≤ 0.10, max ≤ 0.15, long ≤ 0.10 |
+| H1 margins vs the CPU backend | mean 0.0161, p99 0.0544, max 0.0549; long max 0.0127 | same |
+| H1 label scores | worst difference 0.0064 (both references) | ≤ 0.04 |
+| H1 scored label | 0 differences, 0 excused (both references) | 0 |
+| H2 decoded answers (24) | parsed safety equal and well formed on 24 of 24; categories equal on 24 of 24 | 90 % |
+| H3 exactness | every check bit-identical: repeat, batched = alone, reversed batch, shared preamble = none, device readout = `Logits()`, after a cancelled run, untrimmed last layer, 1,024-token / 4,096-slot budgets | bit-identical |
+| H4 invalid input | wrong shared prefix, too-short sequence and out-of-range id refused as invalid; the engine exact afterwards | all |
+
+No conversation's margin difference exceeded 0.10 (the test prints a note
+for each one that does; there were none). The measured mean, 0.016, is the
+donor engine's own (it measured 0.015 to 0.018 against FP32 on its goldens).
+
+Through gufo (kit output `guard-gpu-gen-serve-20261213T002629Z`; the module
+installed by `gufo extension install`, `gufo serve decision` with no backend
+option): `tools/eval/serve_smoke.py` sent the first 64 reference
+conversations (20 in response mode) one by one, verdict only and with
+categories, then in two batches of 32. Against the transformers reference:
+0 label differences (either way), 0 answer-text differences, label scores
+within 0.0052; the batches gave the same labels. Report:
+[evidence/2026-12-13-serve-smoke.json](evidence/2026-12-13-serve-smoke.json).
+
+Details, logs and what was not run: [STATUS.md](STATUS.md).

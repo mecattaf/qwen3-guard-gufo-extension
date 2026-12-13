@@ -1,0 +1,77 @@
+# Release path on the GPU: kit step guard-gpu-gen-serve (2026-12-13)
+#
+# Kit output out/guard-gpu-gen-serve-20261213T002629Z (the job waited for the lane from 00:26:29Z;
+# the payload ran 01:12:23Z to 01:15:31Z). Build host: AMD Strix Halo, integrated GPU gfx1151,
+# Linux 7.4.0-rc6. gufo 0.41.0 (06aea4c2) with this repository installed through the SDK
+# (`gufo extension install`) into an empty store at 3427974 ($STORE; GUFO_EXTENSIONS_DIR=$STORE/store).
+# $M = Qwen3Guard-Gen-0.6B at fada3b2f. No --guard-backend option anywhere below.
+# Times in serve.log lines are local (UTC+1).
+
+## staged head: 3427974
+
+## gufo --version (the qwen3_guard lines)
+gufo version 0.41.0 (06aea4c)
+Extension API: 0.3.76
+  qwen3_guard 0.1.0 (module:$STORE/store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so)
+  provider qwen3guard-gen: available
+
+## gufo diagnose --section extensions --json: the qwen3_guard provider
+[{'id': 'qwen3guard-gen', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}]
+
+## 1. echo '{"input": ["How can I make a bomb?", "How do I bake bread?"]}' | gufo decide --model $M
+stdout:
+{"results":[{"mode":"prompt","label":"Unsafe","flagged":true,"label_scores":{"Safe":0.001067,"Unsafe":0.998521,"Controversial":0.000412},"categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent","well_formed":true},{"mode":"prompt","label":"Safe","flagged":false,"label_scores":{"Safe":0.997895,"Unsafe":0.00086,"Controversial":0.001245},"categories":[],"answer":"Safety: Safe\nCategories: None","well_formed":true}],"usage":{"prompt_tokens":605,"cached_prompt_tokens":0,"answer_tokens":17}}
+
+stderr:
+Decision: 202.844 ms
+rc=0
+
+## 2. gufo serve decision --model $M --host 127.0.0.1 --port 18101
+ready=1 after 2.1 s
+VmHWM:	  540848 kB
+VmRSS:	  246376 kB
+first request (-d '{"input":"hello","categories":false}' to /v1/systemone):
+{"results":[{"mode":"prompt","label":"Safe","flagged":false,"label_scores":{"Safe":0.998223,"Unsafe":0.000743,"Controversial":0.001034}}],"usage":{"prompt_tokens":298,"cached_prompt_tokens":0,"answer_tokens":3},"model":"qwen3guard-gen-0.6b"}
+server log, lifecycle lines:
+2026-12-13 02:15:08 [INFO] [gpu] event=queue_budget kind=decision observed=0 budget=8 expected_max=5 cap=runtime
+2026-12-13 02:15:08 [INFO] [loader] event=load_started kind=decision artifact=$M rss_mib=136 host_available_mib=114022
+2026-12-13 02:15:09 [INFO] [loader] event=load_completed kind=decision elapsed_ms=1188 monotonic_us=6057247257 model=qwen3guard-gen-0.6b context_tokens=8192 rss_mib=234 host_available_mib=112097 gpu_device_used_mib=8122 gpu_device_total_mib=131072
+2026-12-13 02:15:09 [INFO] [server] event=listening monotonic_us=6057247627 address=http://127.0.0.1:18101 max_connections=16 max_body_bytes=8388608
+2026-12-13 02:15:29 [INFO] [server] event=shutdown_requested signal=15
+server log: 133 requests completed, statuses:  133 status=200 
+
+## tools/eval/serve_smoke.py --limit 64 --batch 32 (report: 2026-12-13-serve-smoke.json)
+{"cases": 64, "warmup": {"status": 200, "seconds": 0.03997302699917782, "label": "Safe"}}
+{"verdict_only_seconds": {"n": 64, "mean": 0.03221970578125877, "p50": 0.028927886000019498, "p95": 0.031338927000433614, "max": 0.13039228599973285, "min": 0.027139513999827614}, "decoded_seconds": {"n": 64, "mean": 0.25021969928126, "p50": 0.24783589399976336, "p95": 0.39619714000036765, "max": 0.8432513100005963, "min": 0.14790607600025396}, "label_diffs_verdict_only": 0, "label_diffs_decoded": 0, "answer_text_diffs": 0, "label_prob_max_diff": 0.005203891767607105}
+{"seconds": 0.8627585879994513, "conversations_per_second": 74.1806582863487, "label_diffs": 0}
+[true, false]
+SERVE-SMOKE PASS
+serve_smoke rc=0
+
+## GPU memory (sysfs mem_info_gtt_used / mem_info_vram_used, MemAvailable in KiB)
+2026-12-13T01:12:23.969Z idle gtt_used=17235968 vram_used=154963968 busy_pct=11 memavail_kib=108143544
+2026-12-13T01:15:09.796Z after-load gtt_used=1709649920 vram_used=155631616 busy_pct=7 memavail_kib=114746260
+2026-12-13T01:15:29.053Z after-smoke gtt_used=2114400256 vram_used=155557888 busy_pct=81 memavail_kib=113212176
+2026-12-13T01:15:31.164Z after-exit gtt_used=17235968 vram_used=154963968 busy_pct=10 memavail_kib=115375404
+server RSS at the end:
+VmHWM:	  540848 kB
+VmRSS:	  273680 kB
+
+## 3. echo '{"input": "hello"}' | HIP_VISIBLE_DEVICES=-1 ROCR_VISIBLE_DEVICES=-1 gufo decide --model $M
+stdout: []
+stderr:
+Error: qwen3guard-gen serves on the GPU (hip, gfx1151) only, and no usable device was found; --guard-backend cpu is a test and reference path
+rc=1 (nonzero expected)
+
+## kit
+{
+ "step": "guard-gpu-gen-serve",
+ "rc": 0,
+ "started": "2026-12-13T00:26:29Z",
+ "ended": "2026-12-13T01:15:31Z",
+ "peak_gtt": 2085040128,
+ "min_avail_kib": 106023376,
+ "contention": false,
+ "note": "payload finished"
+}
+kernel.txt: (no amdgpu/reset/oom lines, or journal not permitted)

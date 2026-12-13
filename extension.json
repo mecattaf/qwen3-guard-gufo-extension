@@ -1,0 +1,303 @@
+{
+  "schema": 1,
+  "name": "qwen3_guard",
+  "version": "0.1.0",
+  "api_version": ">= 0.3.76",
+  "entry": "qwen3_guard_register",
+  "registration_target": "gufo_qwen3_guard",
+  "depends": [],
+  "platforms": [
+    "linux"
+  ],
+  "providers": [
+    {
+      "id": "qwen3guard-gen",
+      "capability": "decision",
+      "keys": [
+        "safetensors:qwen3_guard_gen"
+      ],
+      "model_ids": [
+        "qwen3guard-gen-0.6b"
+      ],
+      "target": "gufo_qwen3_guard_providers",
+      "entry": "qwen3_guard_gen_provider_register",
+      "serving": {
+        "hip": true
+      }
+    }
+  ],
+  "options": [
+    {
+      "name": "--guard-backend",
+      "type": "string",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-gen"
+      ],
+      "help": "Backbone backend of qwen3guard-gen: hip (the default; fails when no gfx1151 GPU is found). cpu is a test and reference path, not a serving mode; npu is refused"
+    },
+    {
+      "name": "--guard-threads",
+      "type": "integer",
+      "commands": [
+        "decide",
+        "serve decision"
+      ],
+      "providers": [
+        "qwen3guard-gen"
+      ],
+      "help": "Host worker threads of the qwen3guard-gen reference (cpu) path (default: hardware threads, at most 16)"
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen3guard-gen-0.6b",
+      "provider": "qwen3guard-gen",
+      "license": "apache-2.0",
+      "description": "Qwen3Guard-Gen-0.6B, official BF16 safetensors",
+      "components": [
+        {
+          "role": "weights",
+          "option": "--model",
+          "install": "required",
+          "entry": ".",
+          "source": {
+            "hf": "Qwen/Qwen3Guard-Gen-0.6B",
+            "revision": "fada3b2f655b89601929198343c94cd2f64d93cc"
+          },
+          "include": [
+            "LICENSE",
+            "README.md",
+            "config.json",
+            "generation_config.json",
+            "merges.txt",
+            "model.safetensors",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "vocab.json"
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": {
+    "gufo_qwen3_guard": {
+      "requires": []
+    },
+    "gufo_qwen3_guard_backbone": {
+      "requires": []
+    },
+    "gufo_qwen3_guard_runtime": {
+      "requires": []
+    },
+    "gufo_qwen3_guard_hip": {
+      "requires": [
+        "hip"
+      ]
+    },
+    "gufo_qwen3_guard_npu": {
+      "requires": []
+    },
+    "gufo_qwen3_guard_npu_emulation": {
+      "requires": [
+        "testing"
+      ]
+    },
+    "gufo_qwen3_guard_providers": {
+      "requires": []
+    },
+    "qwen3_guard_backbone_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_prompt_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_answer_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_probe_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_gen_parity_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_retokenizer_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_stream_session_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_stream_parity_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_hip_plan_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_hip_inputs_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_hip_gen_test": {
+      "requires": [
+        "hip",
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_plan_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_backbone_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_runner_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_emulation_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    },
+    "qwen3_guard_npu_device_test": {
+      "requires": [
+        "testing"
+      ],
+      "role": "test"
+    }
+  },
+  "licenses": [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSES/Apache-2.0.txt"
+  ],
+  "production_paths": {
+    "include": [
+      "src/**/*.cpp",
+      "src/**/*.hpp",
+      "src/**/*.hip",
+      "extension.*",
+      "models.lock.json"
+    ],
+    "exclude": [
+      "tests/",
+      "tools/",
+      "docs/"
+    ]
+  },
+  "docs": {
+    "title": "Qwen3Guard-Gen 0.6B",
+    "inputs": "BF16 safetensors; prompts or conversations to safety verdicts",
+    "guide": "README.md"
+  },
+  "tests": [
+    {
+      "target": "qwen3_guard_backbone_test",
+      "ctest": "qwen3_guard\\.backbone"
+    },
+    {
+      "target": "qwen3_guard_prompt_test",
+      "ctest": "qwen3_guard\\.prompt"
+    },
+    {
+      "target": "qwen3_guard_answer_test",
+      "ctest": "qwen3_guard\\.answer"
+    },
+    {
+      "target": "qwen3_guard_probe_test",
+      "ctest": "qwen3_guard\\.probe"
+    },
+    {
+      "target": "qwen3_guard_gen_parity_test",
+      "ctest": "qwen3_guard\\.gen_parity"
+    },
+    {
+      "target": "qwen3_guard_retokenizer_test",
+      "ctest": "qwen3_guard\\.retokenizer"
+    },
+    {
+      "target": "qwen3_guard_stream_session_test",
+      "ctest": "qwen3_guard\\.stream_session"
+    },
+    {
+      "target": "qwen3_guard_stream_parity_test",
+      "ctest": "qwen3_guard\\.stream_parity"
+    },
+    {
+      "target": "qwen3_guard_hip_plan_test",
+      "ctest": "qwen3_guard\\.hip_plan"
+    },
+    {
+      "target": "qwen3_guard_hip_inputs_test",
+      "ctest": "qwen3_guard\\.hip_inputs"
+    },
+    {
+      "target": "qwen3_guard_hip_gen_test",
+      "ctest": "qwen3_guard\\.hip_gen"
+    },
+    {
+      "target": "qwen3_guard_npu_plan_test",
+      "ctest": "qwen3_guard\\.npu_plan"
+    },
+    {
+      "target": "qwen3_guard_npu_backbone_test",
+      "ctest": "qwen3_guard\\.npu_backbone"
+    },
+    {
+      "target": "qwen3_guard_npu_runner_test",
+      "ctest": "qwen3_guard\\.npu_runner"
+    },
+    {
+      "target": "qwen3_guard_npu_emulation_test",
+      "ctest": "qwen3_guard\\.npu_emulation"
+    },
+    {
+      "target": "qwen3_guard_npu_device_test",
+      "ctest": "qwen3_guard\\.npu_device"
+    }
+  ],
+  "test_labels": [
+    "qwen3_guard"
+  ]
+}

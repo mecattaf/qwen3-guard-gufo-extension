@@ -1,0 +1,32 @@
+# qwen3_guard.hip_inputs, first run (commit 2835fe4), the test machine, runtime-test, no GPU devices, 12 GiB cap.
+# One expectation of the test was wrong: two conversations that open with an assistant message have no
+# preamble (the template drops that message) and were correctly prefilled unshared as a third group.
+# The test now expects that (see 2026-12-10-ctest-cpu-hip.txt for the rerun).
+Working Directory: $BUILD/extensions/build/qwen3_guard/build
+cases: 48 (20 response-mode in the fixture), 6 decoded
+cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
+recording stand-in for hip over: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; re-prefill path (preambles shared per packed prefill)
+PASS  I1 the hip factory is called once, for the hip backend
+PASS  I1 readout ids are the label tokens (22291, 73067, 2093 in the reference)
+PASS  I1 "Safety:" ids equal the reference's
+PASS  I1 boundary prefixes are both modes' preambles (201 and 267 tokens)
+PASS  I1 output head loaded; hip takes the re-prefill path, cpu does not
+PASS  I2 one verdict per conversation
+PASS  I2 every prefill is a reference prompt + "Safety:", each once (3 packed prefills)
+PASS  I2 read at the last 3 rows over the three label tokens
+FAIL  I2 shared prefix = the mode's preamble
+PASS  I3 verdicts equal Classify on cpu bit for bit (48/48)
+PASS  I3 the batch reversed gives the same bits
+PASS  I3 decoded answers equal incremental decoding token for token (6/6, 17 re-prefill steps)
+PASS  I3 a decode step reads one row per sequence
+PASS  I4 no hip in the build: cpu
+PASS  I4 hip built, no device: cpu
+PASS  I4 hip built and a device: hip
+PASS  I4 an explicit --guard-backend wins and probes no device
+PASS  I4 the Gen runner loads through the hip factory when a device is reported
+PASS  I4 a request is answered
+PASS  I4 device loss is a failure that names it: the GPU was lost: simulated device loss; restart the service
+PASS  I4 later requests are refused without touching the backbone: the GPU was lost after an earlier error; restart the service
+FAILED: 1 failure(s)
+0% tests passed, 1 tests failed out of 1
+Total Test time (real) = 846.88 sec

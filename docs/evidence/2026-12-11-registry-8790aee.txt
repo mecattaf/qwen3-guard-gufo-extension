@@ -1,0 +1,17 @@
+# Registry checks of registry/qwen3_guard.json against gufo-org/gufo-extension at 8790aee3a52a138e433642efccf8814b097baaf8
+# (rule #71: base_model, quantization, drafting, image_input). Scratch copy extracted with git archive; no clone changed.
+# tools/registry.py sha256 6166d29827945e16167897dcc8feb2b1d8f2f44b8dacd8611e281af35d2436ab; schema/extension.schema.json sha256 afbda08880711b329e34ad6fe05919bc34268e19f9744935320724792a0b24b1. 2026-12-11, the agent host (no build, no model).
+# The entry was copied into extensions/, then the registry's own commands ran. verify fetched the private source
+# from GitHub with the maintainer's read credentials.
+
+$ git init; git fetch --depth 1 https://github.com/mecattaf/qwen3-guard-gufo-extension 329b0a3aa523bd4f72148bdc579d1e476f671b38; git checkout FETCH_HEAD
+$ python3 -I tools/registry.py digest <that checkout>
+sha256:364cffd67e01b5a665e52b58211c9bc70512c997f2980640cd7da88bde84137e
+$ python3 -I tools/registry.py index && python3 -I tools/registry.py check
+PASS: 28 extension entries and index.json
+$ validate(extensions/qwen3_guard.json) and drafting_error(entry, extension.json at 329b0a3)
+errors: [] warnings: [] drafting_error: None
+catalogue fields: {"base_model": "Qwen3Guard 0.6B", "quantization": ["BF16", "Q8_0 x2 (NPU)"], "drafting": [], "image_input": false}
+$ python3 -I tools/registry.py verify qwen3_guard
+PASS: qwen3_guard 0.1.0 at 329b0a3aa523bd4f72148bdc579d1e476f671b38
+exit 0

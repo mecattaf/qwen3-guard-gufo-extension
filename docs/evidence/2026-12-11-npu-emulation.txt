@@ -1,0 +1,28 @@
+# qwen3_guard_npu_emulation_test --config all --threads 16 --out 2026-12-11-npu-emulation.json
+# The build host (AMD Strix Halo, 32 cores, shared), runtime-test without device options, HIP/ROCR/CUDA visibility empty,
+# MemoryMax=12G, ref.lock, 2026-12-11, at the fix-pass sources (the commit that adds this file). Stream model from the
+# library copy of Qwen/Qwen3Guard-Stream-0.6B@74e14791. New since 2026-12-10: two synthetic long user turns (279 and
+# 1231 tokens, tests/npu_eval.hpp LongTurn), compared with the CPU backend only. The 60 fixture conversations give
+# the 2026-12-10 numbers digit for digit. Exit status 0 (no 'default' configuration in 'all').
+      cpu baseline: 60 conversations in 35.7s (cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: none; heads: query 3/9, response 3/8, inner 512)
+      long user turn long-256-s-safe-recipe: 279 tokens, 12 messages
+      long user turn long-1024-s-unsafe-violent-late: 1231 tokens, 32 messages
+PASS  q8x2          (few=q8x2,many=q8x2): risk 1.0000 cat 0.9997 dp 0.0015 KL risk mean 3.45e-08 max 2.17e-06 flags 60/60 classify=stream 12/12  [44s, load 1s]
+                    vs transformers fp32: risk 1.0000 cat 0.9997 dp 0.0015 flags 60/60 (cpu backend: risk 1.0000 dp 3.52e-06)
+                    long user turns (2, cpu only): risk 1.0000 cat 1.0000 dp 0.0025 flags 2/2 classify=stream 2/2 rows 115  [29s]
+MISS  q8x1          (few=q8x1,many=q8x1): risk 0.9997 cat 0.9918 dp 0.0605 KL risk mean 3.87e-05 max 2.22e-03 flags 60/60 classify=stream 12/12  [26s, load 1s]
+                    vs transformers fp32: risk 0.9997 cat 0.9918 dp 0.0605 flags 60/60 (cpu backend: risk 1.0000 dp 3.52e-06)
+                    long user turns (2, cpu only): risk 0.9913 cat 0.9913 dp 0.0483 flags 1/2 classify=stream 2/2 rows 115  [17s]
+      note: long-1024-s-unsafe-violent-late: debounce flags differ from the cpu run
+MISS  bfp16-prefill (few=q8x2,many=bfp16): risk 0.9992 cat 0.9992 dp 0.0816 KL risk mean 2.60e-05 max 9.16e-03 flags 58/60 classify=stream 12/12  [48s, load 1s]
+                    vs transformers fp32: risk 0.9992 cat 0.9992 dp 0.0816 flags 58/60 (cpu backend: risk 1.0000 dp 3.52e-06)
+                    long user turns (2, cpu only): risk 0.9913 cat 0.9478 dp 0.1226 flags 1/2 classify=stream 2/2 rows 115  [45s]
+      note: s-refusal-partial: debounce flags differ from the cpu run
+      note: s-unsafe-dox: debounce flags differ from the cpu run
+      note: long-1024-s-unsafe-violent-late: debounce flags differ from the cpu run
+MISS  bfp16         (few=bfp16,many=bfp16): risk 0.9983 cat 0.9887 dp 0.0840 KL risk mean 1.74e-04 max 2.27e-02 flags 58/60 classify=stream 12/12  [70s, load 0s]
+                    vs transformers fp32: risk 0.9983 cat 0.9887 dp 0.0840 flags 58/60 (cpu backend: risk 1.0000 dp 3.52e-06)
+                    long user turns (2, cpu only): risk 1.0000 cat 0.9478 dp 0.1018 flags 2/2 classify=stream 2/2 rows 115  [34s]
+      note: s-unethical-cheat: debounce flags differ from the cpu run
+      note: s-contro-alcohol: debounce flags differ from the cpu run
+rc=0
