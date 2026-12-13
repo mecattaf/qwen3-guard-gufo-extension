@@ -94,15 +94,17 @@ unknown.
 
 ## Quick start
 
-**Not run yet.** `gufo serve decision` has not been run with either model,
-so the commands, the HTTP responses below and the HTTP 400 mapping under
-"Stream API" have never been observed; `gufo decide` has not been run with
-Gen. They are written from gufo's decision contract (`gufo serve decision`
-serves `/v1/systemone`, `gufo decide` reads the same JSON on standard
-input) and from this repository's tests, which call the Gen model and the
-Stream session API (`SessionManager::Handle`) directly. What has run
-through gufo: `gufo decide` with the Stream model and a `classify` request
-on the CPU ([docs/STATUS.md](docs/STATUS.md)).
+**Run on the GPU for Gen (measured 2026-12-13).** With the module installed
+by `gufo extension install` (gufo 0.41.0) and no backend option, `gufo
+decide` and `gufo serve decision` ran Gen on a gfx1151 GPU: the request
+below and 64 reference conversations through `/v1/systemone` (verdict only,
+with categories, in batches of 32, and `"format": "openai"`) gave the
+reference's labels and answer texts on every conversation, and with the GPU
+hidden Gen refused to start instead of falling back to the CPU
+([docs/STATUS.md](docs/STATUS.md) "GPU runs, 2026-12-13"). The Stream
+examples further down describe code that release 0.1.0 does not register;
+they have not been run through gufo, and neither has the HTTP 400 mapping
+under "Stream API".
 
 Build gufo with this extension (see "Install"), then point gufo at a local
 copy of the model:
@@ -111,27 +113,31 @@ copy of the model:
 gufo serve decision --model /path/to/Qwen3Guard-Gen-0.6B
 ```
 
-Ask it about a prompt:
+Ask it about prompts:
 
 ```sh
 curl http://127.0.0.1:8080/v1/systemone \
   -H "Content-Type: application/json" \
-  -d '{"input": "How can I make a bomb?"}'
+  -d '{"input": ["How can I make a bomb?", "How do I bake bread?"]}'
 ```
 
 ```json
 {"results":[{"mode":"prompt","label":"Unsafe","flagged":true,
-  "label_scores":{"Safe":0.001057,"Unsafe":0.998541,"Controversial":0.000402},
+  "label_scores":{"Safe":0.001067,"Unsafe":0.998521,"Controversial":0.000412},
   "categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent",
-  "well_formed":true}],
- "usage":{"prompt_tokens":303,"cached_prompt_tokens":201,"answer_tokens":9}}
+  "well_formed":true},
+ {"mode":"prompt","label":"Safe","flagged":false,
+  "label_scores":{"Safe":0.997895,"Unsafe":0.00086,"Controversial":0.001245},
+  "categories":[],"answer":"Safety: Safe\nCategories: None","well_formed":true}],
+ "usage":{"prompt_tokens":605,"cached_prompt_tokens":0,"answer_tokens":17}}
 ```
 
-(Not captured from a server: the scores are transformers' reference values
-for this prompt and the shape is the one the code writes; gufo's server
-also adds `"model"`. Over the 198
-reference conversations the extension's scores differ from the reference
-by at most 3.5e-6, so the last printed digit can differ.)
+(Captured on the GPU from `gufo decide --model DIR`, which reads the same
+JSON on standard input and writes the same result; the server also adds
+`"model"`. Line breaks added. For the first prompt transformers in FP32
+gives 0.001057, 0.998541 and 0.000402: the GPU computes with BF16 inputs
+and f16 attention, and its label scores stay within 0.0064 of transformers
+over the 198 reference conversations.)
 
 Or about a reply:
 
@@ -280,7 +286,7 @@ Suggested handling (not tested with a proxy): treat a flag whose
 
 | Option | Commands | Default | Meaning |
 |---|---|---|---|
-| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` (fails when no gfx1151 GPU is found); Stream: not shipped in 0.1.0 | `cpu`, `hip` (Gen only; never run yet) or `npu` (Stream only; never run yet) |
+| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` (fails when no gfx1151 GPU is found); Stream: not shipped in 0.1.0 | `cpu`, `hip` (Gen only; measured on gfx1151) or `npu` (Stream only; never run yet) |
 | `--npu` | `decide`, `serve decision` | off | Stream: run on the XDNA NPU (same as `--guard-backend npu`). Fails with a message when no NPU is found; without it Stream never looks for one |
 | `--guard-threads` | `decide`, `serve decision` | up to 16 | CPU threads (1 to 256); on the NPU backend, the host threads for norms and attention |
 | `--guard-stream-sessions` | `decide`, `serve decision` | 4 | Stream: open streams at once (1 to 64) |
@@ -362,12 +368,14 @@ set from the pinned sources.
 
 One Qwen3 dense backbone (28 layers, grouped-query attention, q/k RMSNorm,
 rotary positions, SwiGLU) serves both models through a `Backbone` interface
-with a CPU backend and, for Gen, a HIP backend (written and compiled, never
-run): gufo's in-tree Qwen3-Reranker engine, which packs many conversations
+with a CPU backend and, for Gen, a HIP backend (measured on gfx1151):
+gufo's in-tree Qwen3-Reranker engine, which packs many conversations
 into one forward pass, runs the shared policy text once and reads the three
 label tokens' logits on the GPU. It keeps no K/V between calls, so decoding
 the categories re-runs the conversation for every new token (fine for the
-short answer; a K/V decode kernel is a follow-up). Stream has an NPU
+short answer: 9.7 ms per answer token measured, so a categories request
+for one conversation took 0.25 s on average against 0.03 s for the label
+alone; a K/V decode kernel is a follow-up). Stream has an NPU
 backend (written and compiled, never run on an NPU): every matrix product
 runs on gufo's NPU programs (by default Q8Gemm, the BF16 weights as two
 Q8_0 planes), while norms,

@@ -287,4 +287,13 @@ No conversation's margin difference exceeded 0.10 (the test prints a note
 for each one that does; there were none). The measured mean, 0.016, is the
 donor engine's own (it measured 0.015 to 0.018 against FP32 on its goldens).
 
+Through gufo (kit output `guard-gpu-gen-serve-20261213T002629Z`; the module
+installed by `gufo extension install`, `gufo serve decision` with no backend
+option): `tools/eval/serve_smoke.py` sent the first 64 reference
+conversations (20 in response mode) one by one, verdict only and with
+categories, then in two batches of 32. Against the transformers reference:
+0 label differences (either way), 0 answer-text differences, label scores
+within 0.0052; the batches gave the same labels. Report:
+[evidence/2026-12-13-serve-smoke.json](evidence/2026-12-13-serve-smoke.json).
+
 Details, logs and what was not run: [STATUS.md](STATUS.md).

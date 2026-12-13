@@ -141,6 +141,15 @@ answer `Unsafe` / `Safe`, and the scores agree with the CPU run within the H1
 probability limit. `gufo diagnose --section extensions --json` lists
 `qwen3guard-gen` as available.
 
+Measured 2026-12-13 (kit output `guard-gpu-gen-serve-20261213T002629Z`):
+the first command answered Unsafe / Safe on the GPU without an option and
+`gufo diagnose` listed `qwen3guard-gen` as available. Release 0.1.0 then
+removed the CPU fallback, so the second command is a reference check only;
+in its place the run checked that with the GPU hidden Gen refuses to start,
+and compared 64 conversations served by `gufo serve decision` with the
+transformers reference (0 label differences, scores within 0.0052;
+STATUS.md "GPU runs, 2026-12-13").
+
 **6. Eval and timing.** From the H1/H2 report (`hip_gen_report.json`):
 verdicts per second (`verdicts_per_second`, 32 conversations per request) and
 seconds per decoded answer token (`decode.seconds_per_answer_token`). Record
