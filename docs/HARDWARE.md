@@ -441,8 +441,10 @@ its measured numbers.
 | `sized-serve` qwen3guard-stream-8b | `sized-serve-stream-8b-20261213T073316Z` | 36 s | passed |
 | `sized-saferl` | `sized-saferl-20261213T073321Z` | 46 s | passes unchanged (11/12 identical) |
 | `sized-serve` qwen3-4b-saferl | `sized-serve-saferl-20261213T073326Z` | 36 s | passed |
+| `sized-url-smoke` (the tagged 0.3.0 installed by URL) | `sized-url-smoke-20261213T075223Z` | 59 s | decide for every GPU model, serve for Stream-4B and Gen-8B, no-GPU refusal: passed |
+| `sized-npu-url-smoke` (the same module, Stream-0.6B with `--npu`) | `sized-npu-url-smoke-20261213T075229Z` | 5 s | classify and a session on the NPU: passed |
 
-Device time was about 24 minutes of the planned 150. None of the kernel logs
+Device time was about 25 minutes of the planned 150, the two by-URL smokes included. None of the kernel logs
 has an amdgpu reset, ring timeout or page fault. No step needed a second
 attempt, and no code changed between the steps: every step ran the staged
 d0ceae4.

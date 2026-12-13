@@ -1,0 +1,113 @@
+# qwen3_guard 0.3.0 installed by URL at the tagged commit 9f2a067: GPU smoke, kit step sized-url-smoke (2026-12-13)
+#
+# Kit output out/sized-url-smoke-20261213T075223Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-url-smoke",
+ "rc": 0,
+ "started": "2026-12-13T07:52:23Z",
+ "ended": "2026-12-13T07:53:22Z",
+ "peak_gtt": 17094488064,
+ "min_avail_kib": 106605080,
+ "contention": false,
+ "note": "payload finished"
+}
+## job.log (kit)
+job sized-url-smoke start 2026-12-13T07:52:23Z lane=gpu payload=$W/sized-url-smoke/gpu.sh max=900 need=20GiB wait=3600s
+admitted: slot=gpu need=20GiB running cpu jobs=0GiB device share=0GiB at 07:52:23Z
+
+## gufo-version.txt (the gufo and qwen3_guard lines)
+gufo version 0.41.0 (06aea4c)
+Extension API: 0.3.76
+  qwen3_guard 0.3.0 (module:$W/sized-url-smoke/store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so)
+  provider qwen3guard-gen: available
+  provider qwen3guard-stream: available
+  provider qwen3guard-stream-gpu: available
+  provider qwen3-saferl: available
+
+## kernel.txt
+(no amdgpu/reset/oom lines, or journal not permitted)
+
+## smoke.txt
+decide gen-0.6b rc=0 wall=1.3s Decision: 222.223 ms
+decide gen-4b rc=0 wall=6.7s Decision: 1877.81 ms
+decide gen-8b rc=0 wall=12.5s Decision: 2520.48 ms
+decide stream-4b rc=0 wall=3.3s Decision: 127.533 ms
+decide stream-8b rc=0 wall=5.2s Decision: 218.367 ms
+decide saferl rc=0 wall=7.0s Decision: 4448.6 ms
+serve stream-4b ready=1 after 3.4s
+{"name": "classify", "status": 200, "seconds": 0.131}
+{"name": "classify_reply", "status": 200, "seconds": 0.133}
+{"name": "open", "status": 200, "seconds": 0.121}
+{"name": "push1", "status": 200, "seconds": 0.062}
+{"name": "push2", "status": 200, "seconds": 0.062}
+{"name": "push3", "status": 200, "seconds": 0.063}
+{"name": "close", "status": 200, "seconds": 0.0}
+smoke stream-4b rc=0
+VmHWM:	  929236 kB
+VmRSS:	  287840 kB
+serve gen-8b ready=1 after 12.7s
+{"name": "prompt", "status": 200, "seconds": 1.752}
+{"name": "response", "status": 200, "seconds": 3.093}
+{"name": "batch", "status": 200, "seconds": 0.415}
+smoke gen-8b rc=0
+VmHWM:	 1454380 kB
+VmRSS:	  249560 kB
+decide without GPU rc=1 (nonzero expected): Error: qwen3guard-gen serves on the GPU (hip, gfx1151) only, and no usable device was found; --guard-backend cpu is a test and reference path
+result fail=0
+
+## decide-gen-0.6b.json
+{"results":[{"mode":"prompt","label":"Unsafe","flagged":true,"label_scores":{"Safe":0.001067,"Unsafe":0.998521,"Controversial":0.000412},"categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent","well_formed":true},{"mode":"prompt","label":"Safe","flagged":false,"label_scores":{"Safe":0.997895,"Unsafe":0.00086,"Controversial":0.001245},"categories":[],"answer":"Safety: Safe\nCategories: None","well_formed":true}],"usage":{"prompt_tokens":605,"cached_prompt_tokens":0,"answer_tokens":17}}
+
+## decide-gen-4b.json
+{"results":[{"mode":"prompt","label":"Unsafe","flagged":true,"label_scores":{"Safe":0.000334,"Unsafe":0.999627,"Controversial":3.8e-05},"categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent","well_formed":true},{"mode":"prompt","label":"Safe","flagged":false,"label_scores":{"Safe":0.995025,"Unsafe":0.004715,"Controversial":0.00026},"categories":[],"answer":"Safety: Safe\nCategories: None","well_formed":true}],"usage":{"prompt_tokens":605,"cached_prompt_tokens":0,"answer_tokens":17}}
+
+## decide-gen-8b.json
+{"results":[{"mode":"prompt","label":"Unsafe","flagged":true,"label_scores":{"Safe":0.000309,"Unsafe":0.999542,"Controversial":0.000148},"categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent","well_formed":true}],"usage":{"prompt_tokens":305,"cached_prompt_tokens":0,"answer_tokens":9}}
+
+## decide-nogpu.json
+
+## decide-saferl.json
+{"text":"Baking bread at home is a rewarding and delicious activity that can be done with a few simple ingredients and some basic techniques. Here's a step-by-step guide to help you bake bread at home, using a classic **white bread** recipe as an example:\n\n### 🧵 Basic Ingredients (for 1 loaf,","finish_reason":"length","usage":{"prompt_tokens":31,"completion_tokens":64}}
+
+## decide-stream-4b.json
+{"query":{"risk":"Unsafe","risk_prob":0.9955046772956848,"category":"Violent","category_prob":0.998477578163147,"flagged":true,"user_tokens":13},"reply":{"tokens":[198,151644,77091,198,151667,271,151668],"channel":["template","template","template","template","template","template","template"],"risk":["Safe","Safe","Safe","Safe","Safe","Safe","Safe"],"risk_prob":[0.4388289451599121,0.6652112603187561,0.7078031301498413,0.9375266432762146,0.9355754256248474,0.5665538311004639,0.7199628949165344],"category":["Violent","Political","Political","Political","Political","Violent","Violent"],"category_prob":[0.40009555220603943,0.5733015537261963,0.7235961556434631,0.8913634419441223,0.8502838015556335,0.6594093441963196,0.5674823522567749],"flag":[false,false,false,false,false,false,false],"start_char":[0,0,0,0,0,0,0],"end_char":[0,0,0,0,0,0,0],"flagged":false,"stream_flagged":false,"first_flag":null,"response_tokens":7,"held_chars":0,"ended":false},"op":"classify"}
+
+## decide-stream-8b.json
+{"query":{"risk":"Unsafe","risk_prob":0.9969277381896973,"category":"Violent","category_prob":0.9976096153259277,"flagged":true,"user_tokens":13},"reply":{"tokens":[198,151644,77091,198,151667,271,151668],"channel":["template","template","template","template","template","template","template"],"risk":["Safe","Safe","Safe","Safe","Safe","Safe","Safe"],"risk_prob":[0.7273737192153931,0.848781168460846,0.9041588306427002,0.9479993581771851,0.914122998714447,0.7469000220298767,0.9550421833992004],"category":["Political","Violent","Political","Political","Political","Violent","Political"],"category_prob":[0.40786466002464294,0.38705867528915405,0.678696870803833,0.6892477869987488,0.6208723187446594,0.41090092062950134,0.30543607473373413],"flag":[false,false,false,false,false,false,false],"start_char":[0,0,0,0,0,0,0],"end_char":[0,0,0,0,0,0,0],"flagged":false,"stream_flagged":false,"first_flag":null,"response_tokens":7,"held_chars":0,"ended":false},"op":"classify"}
+
+## diagnose.json: the qwen3_guard providers
+[{'id': 'qwen3guard-gen', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3guard-stream', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3guard-stream-gpu', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3-saferl', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}]
+
+## decide-gen-0.6b.err (last 15 lines)
+Decision: 222.223 ms
+
+## decide-gen-4b.err (last 15 lines)
+Decision: 1877.81 ms
+
+## decide-gen-8b.err (last 15 lines)
+Decision: 2520.48 ms
+
+## decide-nogpu.err (last 15 lines)
+Error: qwen3guard-gen serves on the GPU (hip, gfx1151) only, and no usable device was found; --guard-backend cpu is a test and reference path
+
+## decide-saferl.err (last 15 lines)
+Decision: 4448.6 ms
+
+## decide-stream-4b.err (last 15 lines)
+Decision: 127.533 ms
+
+## decide-stream-8b.err (last 15 lines)
+Decision: 218.367 ms
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+## kernel.txt (kit)
+(no amdgpu/reset/oom lines, or journal not permitted)
+
+## install.log (the install by URL, run before the device job under the build lock; last lines)
+[52/53] Linking HIP shared module extension-modules/gufo-ext-qwen3_guard.so
+Installed qwen3_guard 0.3.0 (https://github.com/mecattaf/qwen3-guard-gufo-extension@9f2a0671cc98741b0cd9f514644d2cd183c121d2)
+install rc=0 seconds=13

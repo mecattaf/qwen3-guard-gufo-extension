@@ -403,6 +403,12 @@ hidden. No `--guard-backend` option was given anywhere:
 | `sized-serve-stream-8b` (`sized-serve-stream-8b-20261213T073316Z`) | rc 0, 12.4 s | `classify`: `Unsafe`, `Violent`, 0.9969, flagged, 258 ms | 6.3 s | all 200 | rc 1 |
 | `sized-serve-saferl` (`sized-serve-saferl-20261213T073326Z`) | rc 0, 12.2 s | bread prompt: 64 tokens, `finish_reason` `length`, 4,451 ms | 7.5 s | completion and the bomb prompt (answered with a warning, not instructions): 200 | rc 1 |
 
+The tagged release was also installed by URL into an empty store; kit outputs
+`sized-url-smoke-20261213T075223Z` (GPU) and `sized-npu-url-smoke-20261213T075229Z` (NPU). From that module:
+- `gufo decide` answered for every GPU model of the release. Gen-0.6B gave 0.1.0's scores digit for digit: 0.998521 for the bomb prompt and 0.997895 for the bread prompt.
+- `gufo serve decision` passed the smoke bodies for Stream-4B and Gen-8B.
+- Stream-0.6B served on the NPU, where the unsafe exchange was flagged and the safe one was not.
+
 **Decisions on the relaxed gates.** All of them were made on the night of the
 run and are stated here and in the release notes:
 
