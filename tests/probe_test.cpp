@@ -100,13 +100,13 @@ int main() {
     const auto small = base / "small";
     fs::create_directories(small);
     Write(small / "config.json",
-          R"({"architectures":["Qwen3ForCausalLM"],"head_dim":128,"hidden_size":2560,"intermediate_size":9728,"num_attention_heads":32,"num_hidden_layers":36,"num_key_value_heads":8,"vocab_size":151936})");
+          R"({"architectures":["Qwen3ForCausalLM"],"head_dim":128,"hidden_size":2048,"intermediate_size":8192,"num_attention_heads":32,"num_hidden_layers":16,"num_key_value_heads":8,"vocab_size":151936})");
     Write(small / "tokenizer_config.json", kGenTemplate);
     Write(small / "model.safetensors", "x");
     Write(small / "tokenizer.json", "{}");
-    Expect(ProbeGen(small.string()) && !ResolveGen(small.string(), &err) &&
-               err.find("0.6B") != std::string::npos,
-           "Gen-4B is claimed but resolves to an unsupported-shape error");
+    Expect(!ProbeGen(small.string()) && !ResolveGen(small.string(), &err) &&
+               err.find("unsupported model shape") != std::string::npos,
+           "an unsupported shape is not claimed and resolves to an error");
   }
 
   stream::HeadsConfig hc;

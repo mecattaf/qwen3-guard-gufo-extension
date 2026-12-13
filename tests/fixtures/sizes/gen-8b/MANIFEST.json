@@ -1,0 +1,30 @@
+{
+ "schema": "qwen3_guard.sizes-reference-manifest.v1",
+ "kind": "gen",
+ "model": {
+  "library_id": "gufoext-qwen3guard-gen-8b",
+  "repo": "Qwen/Qwen3Guard-Gen-8B",
+  "revision": "4505cb1a6f1864f21f8b27f7daf1b9a1aab6edbb"
+ },
+ "tool": {
+  "path": "tools/reference/gen_reference.py",
+  "sha256": "880f497d59b39a70f5e35ce4982b03307e8f374306b109d24f73d4c76853b76a"
+ },
+ "transformers": "5.17.0",
+ "torch": "2.14.1",
+ "python": "3.13.16",
+ "threads": 16,
+ "precision": "float32 (bf16 weights widened), eager attention",
+ "kit_output_dir": "compute-host:/var/tmp/extension-tests/gpu-kit/out/sizes-ref-gen-8b-20261213T034519Z",
+ "reference_json": {
+  "sha256": "9177cc0dba9dd60272e33d756325b62573834b171ba02aa3a2018ca4aba46407",
+  "bytes": 133974,
+  "cases": 48,
+  "seconds_total": 537.4
+ },
+ "ids_file": {
+  "path": "tests/fixtures/sizes/gen-ids.txt",
+  "sha256": "93852484e34ec083b2e56e76722a54fc1e3b5d48342a0c7b23e4c287d4c4ff9c"
+ },
+ "covers_ids_file": true
+}

@@ -42,10 +42,11 @@ struct HeadOutput {
 
 class Heads {
 public:
-  // Reads the eight head tensors of <dir>/model.safetensors. Returns null
+  // Reads the eight head tensors of the checkpoint in `model_dir` (one
+  // model.safetensors or its shards, backbone/weight_set.hpp). Returns null
   // with *err when a tensor is missing, not BF16, of another shape, or the
   // file holds a tensor this model does not have.
-  static std::unique_ptr<Heads> Load(const std::string& safetensors_path,
+  static std::unique_ptr<Heads> Load(const std::string& model_dir,
                                      int hidden, float eps,
                                      const HeadsConfig& config,
                                      std::string* err);

@@ -26,6 +26,14 @@ RoPE helpers (`hip/rr_gemm.hpp`, `hip/rr_attn.hpp`, `hip/rr_kvprep.hpp`,
 with its SHA-256 and changes. The MIT licence text is the same as this repository's
 [LICENSE](LICENSE), with the copyright line above.
 
+The sized GPU backend in `src/backbone/hipx/` (the 4B and 8B models) is
+written for this extension. It reuses, through `src/backbone/hip/kernels.hpp`
+and unchanged, the qwen3_reranker BF16 GEMM (`hip/rr_gemm.hpp`). Each file
+header names what else it repeats from the same donor: the BF16 conversions,
+the fixed-order block sum, the device-loss status mapping, the device buffer
+holder, the pitched weight upload and the q|k|v and gate|up weight stacking.
+UPSTREAM.md, "Sized GPU backend", lists these per file.
+
 ## LFM3 gufo extension (MIT)
 
 Copyright (c) 2026 gufo contributors. https://github.com/gufo-org/lfm3-gufo-extension

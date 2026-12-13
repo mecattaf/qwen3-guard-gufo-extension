@@ -68,7 +68,7 @@ public:
     return out;
   }
 
-  [[nodiscard]] std::string ModelId() const override { return kGenModelId; }
+  [[nodiscard]] std::string ModelId() const override { return model_->ModelId(); }
 
 private:
   std::unique_ptr<GenModel> model_;

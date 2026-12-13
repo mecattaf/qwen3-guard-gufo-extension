@@ -8,13 +8,13 @@
 #include <stdexcept>
 
 #include "src/backbone/cpu_ops.hpp"
-#include "src/backbone/tensor_file.hpp"
+#include "src/backbone/weight_set.hpp"
 
 namespace gufo::models::qwen3_guard::stream {
 namespace {
 
 namespace cpu = backbone::cpu;
-using backbone::TensorFile;
+using backbone::WeightSet;
 
 std::string ShapeText(const std::vector<std::uint64_t>& s) {
   std::string out = "[";
@@ -23,7 +23,7 @@ std::string ShapeText(const std::vector<std::uint64_t>& s) {
   return out + "]";
 }
 
-std::vector<float> ReadF32(TensorFile& tf, const std::string& name,
+std::vector<float> ReadF32(WeightSet& tf, const std::string& name,
                            const std::vector<std::uint64_t>& shape) {
   if (!tf.Has(name))
     throw std::runtime_error("missing head tensor " + name);
@@ -53,11 +53,11 @@ void Softmax(const std::vector<float>& logits, int* arg, float* prob) {
 
 }  // namespace
 
-std::unique_ptr<Heads> Heads::Load(const std::string& safetensors_path,
+std::unique_ptr<Heads> Heads::Load(const std::string& model_dir,
                                    int hidden, float eps,
                                    const HeadsConfig& config,
                                    std::string* err) {
-  auto tf = TensorFile::Open(safetensors_path, err);
+  auto tf = WeightSet::Open(model_dir, err);
   if (!tf)
     return nullptr;
   std::unique_ptr<Heads> h(new Heads());
@@ -101,7 +101,7 @@ std::unique_ptr<Heads> Heads::Load(const std::string& safetensors_path,
     }
   } catch (const std::exception& e) {
     if (err != nullptr)
-      *err = safetensors_path + ": " + e.what();
+      *err = model_dir + ": " + e.what();
     return nullptr;
   }
   return h;

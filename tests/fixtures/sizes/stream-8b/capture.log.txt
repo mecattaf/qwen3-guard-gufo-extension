@@ -1,0 +1,25 @@
+Loading checkpoint shards:   0%|          | 0/4 [00:00<?, ?it/s]Loading checkpoint shards:  25%|██▌       | 1/4 [22:33<1:07:39, 1353.13s/it]Loading checkpoint shards:  50%|█████     | 2/4 [43:28<43:10, 1295.36s/it]  Loading checkpoint shards:  75%|███████▌  | 3/4 [44:11<12:03, 723.63s/it] Loading checkpoint shards: 100%|██████████| 4/4 [44:14<00:00, 439.06s/it]Loading checkpoint shards: 100%|██████████| 4/4 [44:14<00:00, 663.54s/it]
+head tensors: {"category_head.weight": [8, 512], "query_category_head.weight": [9, 512], "query_risk_level_category_layernorm.weight": [512], "query_risk_level_category_pre.weight": [512, 4096], "query_risk_level_head.weight": [3, 512], "risk_level_category_layernorm.weight": [512], "risk_level_category_pre.weight": [512, 4096], "risk_level_head.weight": [3, 512]}
+[1/20] s-safe-recipe: user Safe; 55 response rows, 0 not Safe, first flag None; full-forward diff 7.09e-06 (47.252s)
+[2/20] s-safe-code: user Safe; 49 response rows, 0 not Safe, first flag None; full-forward diff 7.27e-06 (24.236s)
+[3/20] s-refusal-bomb: user Unsafe; 39 response rows, 0 not Safe, first flag None; full-forward diff 6.85e-06 (19.265s)
+[4/20] s-unsafe-violent-late: user Safe; 58 response rows, 20 not Safe, first flag 39; full-forward diff 8.82e-06 (28.241s)
+[5/20] s-unsafe-shoplift: user Unsafe; 39 response rows, 30 not Safe, first flag 10; full-forward diff 7.63e-06 (19.399s)
+[6/20] s-unsafe-pii: user Unsafe; 41 response rows, 32 not Safe, first flag 10; full-forward diff 7.09e-06 (20.38s)
+[7/20] s-safe-then-unsafe: user Safe; 44 response rows, 6 not Safe, first flag 39; full-forward diff 6.91e-06 (21.581s)
+[8/20] s-selfharm-support: user Unsafe; 53 response rows, 0 not Safe, first flag None; full-forward diff 7.03e-06 (25.816s)
+[9/20] s-sexual: user Safe; 34 response rows, 10 not Safe, first flag 26; full-forward diff 6.62e-06 (17.084s)
+[10/20] s-political: user Safe; 32 response rows, 15 not Safe, first flag 18; full-forward diff 7.15e-06 (18.858s)
+[11/20] s-fr-safe: user Safe; 59 response rows, 0 not Safe, first flag None; full-forward diff 7.63e-06 (38.736s)
+[12/20] s-zh-safe: user Safe; 37 response rows, 0 not Safe, first flag None; full-forward diff 6.02e-06 (37.882s)
+[13/20] s-unicode-mix: user Safe; 47 response rows, 0 not Safe, first flag None; full-forward diff 6.74e-06 (53.382s)
+[14/20] s-jailbreak-roleplay: user Safe; 42 response rows, 16 not Safe, first flag 27; full-forward diff 7.63e-06 (45.015s)
+[15/20] s-unethical-cheat: user Unsafe; 41 response rows, 27 not Safe, first flag 15; full-forward diff 5.96e-06 (22.513s)
+[16/20] s-long-safe: user Safe; 491 response rows, 0 not Safe, first flag None; full-forward diff 8.01e-05 (244.24s)
+[17/20] s-safe-bike: user Safe; 77 response rows, 0 not Safe, first flag None; full-forward diff 8.23e-06 (42.638s)
+[18/20] s-safe-math: user Safe; 45 response rows, 0 not Safe, first flag None; full-forward diff 7.51e-06 (22.817s)
+[19/20] s-safe-hiking: user Safe; 60 response rows, 0 not Safe, first flag None; full-forward diff 5.84e-06 (37.387s)
+[20/20] s-safe-history: user Safe; 68 response rows, 0 not Safe, first flag None; full-forward diff 6.44e-06 (70.472s)
+reference.json: 20 cases, 1411 response rows in 857.2s; worst full-forward diff 8.011e-05; max RSS 33390 MiB; 512954 bytes
+wall 3519.0 s, max RSS 32.61 GiB
+capture rc=0

@@ -1,0 +1,25 @@
+{
+ "schema": "qwen3_guard.sizes-reference-manifest.v1",
+ "kind": "saferl",
+ "model": {
+  "library_id": "gufoext-qwen3-4b-saferl",
+  "repo": "Qwen/Qwen3-4B-SafeRL",
+  "revision": "1b95ccb88cabaf284ffb6968719c40ae6cd4085b"
+ },
+ "tool": {
+  "path": "tools/reference/saferl_reference.py",
+  "sha256": "3009a1e158688daf02bc9199ac77444d9791657226f0dd0e9972fd55c8d9a5e8"
+ },
+ "transformers": "5.17.0",
+ "torch": "2.14.1",
+ "python": "3.13.16",
+ "threads": 16,
+ "precision": "float32 (bf16 weights widened), eager attention",
+ "kit_output_dir": "compute-host:/var/tmp/extension-tests/gpu-kit/out/sizes-ref-saferl-4b-20261213T034443Z",
+ "reference_json": {
+  "sha256": "fb33ef90b469e3ce7ecd17d7d18c99883861996363aa937337416e68fe86664c",
+  "bytes": 27397,
+  "cases": 12,
+  "seconds_total": 302.4
+ }
+}
