@@ -1,8 +1,8 @@
-# All CPU tests of qwen3_guard with both models, compute-host, 2026-12-10, sources of the commit that adds this file.
+# All CPU tests of qwen3_guard with both models, the build host, 2026-12-10, sources of the commit that adds this file.
 # ctest --test-dir $B -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.' --output-on-failure -V
 # under flock ref.lock, systemd-run MemoryMax=12G, nice 10, nix develop checked-profile, runtime-test (no GPU option),
 # env HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= CUDA_VISIBLE_DEVICES=,
-# GUFO_QWEN3_GUARD_GEN_MODEL=/opt/models/weights/gufoext-qwen3guard-gen-0.6b GUFO_QWEN3_GUARD_STREAM_MODEL=/opt/models/weights/gufoext-qwen3guard-stream-0.6b
+# GUFO_QWEN3_GUARD_GEN_MODEL=$MODELS/qwen3guard-gen-0.6b GUFO_QWEN3_GUARD_STREAM_MODEL=$MODELS/qwen3guard-stream-0.6b
 # qwen3_guard.hip_gen (labels gpu;hip;gfx1151) is excluded and was not run.
 
 ## Summary

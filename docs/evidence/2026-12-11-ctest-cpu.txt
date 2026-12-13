@@ -1,9 +1,9 @@
 # CPU ctest of qwen3_guard (every CPU test, gen_parity included), both models; the fix-pass sources of 329b0a3
-# compute-host, runtime-test (no device options), HIP/ROCR/CUDA visibility empty, MemoryMax=12G, ref.lock, 2026-12-11
+# the build host, runtime-test (no device options), HIP/ROCR/CUDA visibility empty, MemoryMax=12G, ref.lock, 2026-12-11
 # ctest --test-dir $B -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.' --output-on-failure -V
-UpdateCTestConfiguration  from :/var/tmp/extension-tests/qwen3-guard-gufo-extension.build/DartConfiguration.tcl
-Parse Config file:/var/tmp/extension-tests/qwen3-guard-gufo-extension.build/DartConfiguration.tcl
-Test project /var/tmp/extension-tests/qwen3-guard-gufo-extension.build
+UpdateCTestConfiguration  from :$WORK/qwen3-guard-gufo-extension.build/DartConfiguration.tcl
+Parse Config file:$WORK/qwen3-guard-gufo-extension.build/DartConfiguration.tcl
+Test project $WORK/qwen3-guard-gufo-extension.build
 Constructing a list of tests
 Done constructing a list of tests
 Updating test list for fixtures
@@ -13,8 +13,8 @@ Checking test dependency graph end
 test 216
       Start 216: qwen3_guard.backbone
 
-216: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_backbone_test
-216: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+216: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_backbone_test
+216: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 216: Test timeout computed to be: 1500
 216: PASS  synthetic model loads on the cpu backend
 216: PASS  tied embedding used; stored identical lm_head detected
@@ -48,8 +48,8 @@ test 216
 test 217
       Start 217: qwen3_guard.prompt
 
-217: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_prompt_test
-217: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+217: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_prompt_test
+217: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 217: Test timeout computed to be: 1500
 217: render: 214 cases checked
 217: note  edge-control-imend: control strings in the content are text here; apply_chat_template would read them as control tokens
@@ -61,8 +61,8 @@ test 217
 test 218
       Start 218: qwen3_guard.answer
 
-218: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_answer_test
-218: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+218: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_answer_test
+218: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 218: Test timeout computed to be: 1500
 218: PASS  card prompt example parses
 218: PASS  card response example parses; None is not a category
@@ -95,8 +95,8 @@ test 218
 test 219
       Start 219: qwen3_guard.probe
 
-219: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_probe_test
-219: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+219: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_probe_test
+219: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 219: Test timeout computed to be: 1500
 219: PASS  Gen claims a Qwen3Guard-Gen directory
 219: PASS  Stream does not claim Gen
@@ -117,8 +117,8 @@ test 219
 test 220
       Start 220: qwen3_guard.gen_parity
 
-220: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_gen_parity_test
-220: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+220: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_gen_parity_test
+220: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 220: Test timeout computed to be: 3600
 220: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
 220: cases 198 | G1 id mismatches 0 | G2 text mismatches 0 (+0 with margin < 0.02) | G3 score diffs > 1e-3: 0 (worst 3.47e-06; worst logit diff 3.24e-05) | G4 parse mismatches 0 | G5 exactness failures 0
@@ -127,8 +127,8 @@ test 220
 test 221
       Start 221: qwen3_guard.retokenizer
 
-221: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_retokenizer_test
-221: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+221: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_retokenizer_test
+221: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 221: Test timeout computed to be: 1500
 221: PASS  mini tokenizer: 570 texts, every split (whole, 1, 4, 16 bytes, per char, random) gives the ids of the whole text and the same offsets
 221: PASS  Qwen3 tokenizer: 570 texts, every split (whole, 1, 4, 16 bytes, per char, random) gives the ids of the whole text and the same offsets
@@ -137,8 +137,8 @@ test 221
 test 222
       Start 222: qwen3_guard.stream_session
 
-222: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_stream_session_test
-222: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+222: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_stream_session_test
+222: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 222: Test timeout computed to be: 1500
 222: PASS  synthetic Stream checkpoint loads: cpu backbone: 2 layers x 64, heads 4/2 x 16, fp32 compute on BF16 weights, 2 threads, output head: none; heads: query 3/9, response 3/8, inner 16
 222:       max |heads - double reference| over 22 rows: 1.24e-06
@@ -202,8 +202,8 @@ test 222
 test 223
       Start 223: qwen3_guard.stream_parity
 
-223: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_stream_parity_test "--out" "stream_parity_report.json"
-223: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+223: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_stream_parity_test "--out" "stream_parity_report.json"
+223: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 223: Test timeout computed to be: 3600
 223:       cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: none; heads: query 3/9, response 3/8, inner 512 (0.4s)
 223:       s-safe-recipe              ids = rows  55 risk 55/55 cat 55/55 dp 2.65e-06 flags =
@@ -279,8 +279,8 @@ test 223
 test 224
       Start 224: qwen3_guard.hip_plan
 
-224: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_hip_plan_test
-224: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+224: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_hip_plan_test
+224: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 224: Test timeout computed to be: 1500
 224: PASS  row pitches are the donor's (k + 64; residual 1024 + 32)
 224: PASS  kernel shape constants are Qwen3-0.6B's
@@ -382,8 +382,8 @@ test 224
 test 225
       Start 225: qwen3_guard.hip_inputs
 
-225: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_hip_inputs_test
-225: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+225: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_hip_inputs_test
+225: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 225: Test timeout computed to be: 3600
 225: cases: 48 (20 response-mode in the fixture), 6 decoded
 225: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
@@ -418,8 +418,8 @@ test 225
 test 227
       Start 227: qwen3_guard.npu_plan
 
-227: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_plan_test "--out" "npu_plan_report.json"
-227: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+227: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_plan_test "--out" "npu_plan_report.json"
+227: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 227: Test timeout computed to be: 1500
 227: PASS  the checkpoint's config is the Qwen3-0.6B body
 227: PASS  the safetensors header parses
@@ -507,8 +507,8 @@ test 227
 test 228
       Start 228: qwen3_guard.npu_backbone
 
-228: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_backbone_test
-228: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+228: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_backbone_test
+228: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 228: Test timeout computed to be: 1500
 228: PASS  cpu and npu (exact Gemm) backbones load
 228: PASS  the npu backbone reports npu and has no output head
@@ -558,8 +558,8 @@ test 228
 test 229
       Start 229: qwen3_guard.npu_runner
 
-229: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_runner_test
-229: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+229: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_runner_test
+229: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 229: Test timeout computed to be: 1500
 229:       gufo::npu::ProbeDevices(): 0 XDNA NPU(s)
 229: PASS  without --npu the Stream runner loads on the cpu backend and never probes for an NPU
@@ -582,8 +582,8 @@ test 229
 test 230
       Start 230: qwen3_guard.npu_emulation
 
-230: Test command: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_emulation_test "--config" "default" "--out" "npu_emulation_report.json"
-230: Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+230: Test command: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build/qwen3_guard_npu_emulation_test "--config" "default" "--out" "npu_emulation_report.json"
+230: Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 230: Test timeout computed to be: 7200
 230:       cpu baseline: 60 conversations in 36.4s (cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: none; heads: query 3/9, response 3/8, inner 512)
 230:       long user turn long-256-s-safe-recipe: 279 tokens, 12 messages

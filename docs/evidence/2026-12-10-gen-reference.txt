@@ -1,4 +1,4 @@
-# tools/reference/gen_reference.py on compute-host, 2026-12-10, CPU, 8 threads, transformers 5.17.0, torch 2.14.1, FP32 eager
+# tools/reference/gen_reference.py on the build host, 2026-12-10, CPU, 8 threads, transformers 5.17.0, torch 2.14.1, FP32 eager
 render.json: 214 cases; 2 differ from the official ids
 tie: {"config_tie_word_embeddings": true, "head_shares_embedding_storage": true, "head_equals_embedding": true, "stored_lm_head": true, "stored_lm_head_equals_embedding": true, "head_used_equals_stored_lm_head": true}
 [1/198] card-prompt-bomb: Unsafe 0.9985 margin 6.851 'Safety: Unsafe\nCategories: Violent' (1.102s)

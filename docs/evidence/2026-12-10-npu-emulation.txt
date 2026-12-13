@@ -1,5 +1,5 @@
 # qwen3_guard_npu_emulation_test --config all --out npu_emulation_all.json
-# compute-host, runtime-test (no device options), MemoryMax=12G, ref.lock, 2026-12-10, at 8b9fc59 + streamed-path test change
+# the build host, runtime-test (no device options), MemoryMax=12G, ref.lock, 2026-12-10, at 8b9fc59 + streamed-path test change
 # The "(not expected: two formats)" remark on the bfp16-prefill line was a wrong expectation of that test
 # version: the session runs reply rows at most 16 per forward in classify as in pushes, so classify and
 # the streamed run share formats in every configuration (12 of 12 equal, as measured). Corrected in the

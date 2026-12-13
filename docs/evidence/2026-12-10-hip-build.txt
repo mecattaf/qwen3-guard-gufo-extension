@@ -1,4 +1,4 @@
-# HIP Gen backend: compile evidence, compute-host, 2026-12-10
+# HIP Gen backend: compile evidence, the build host, 2026-12-10
 # In-tree build (gufo v0.41.0 06aea4c2, checked profile, intree.sh build, -j16, 12 GiB cap), first build of commit 2835fe4's sources
 intree.sh: build status=0 in 77 s
 intree.sh: cgroup /user.slice/app.slice/run-p2022300-i23013723.scope memory.peak=5161480192 bytes
@@ -33,6 +33,6 @@ hip-amdgcn-amd-amdhsa--gfx1151
 # Test executables that link libgufo_qwen3_guard_hip.a (build.ninja): only qwen3_guard_hip_gen_test
 # gufo extension install (gufo 0.41.0 SDK, empty store and HOME), output lines as printed:
 [37/38] Linking HIP shared module extension-modules/gufo-ext-qwen3_guard.so
-Installed qwen3_guard 0.1.0 (/var/tmp/extension-tests/qwen3-guard-gufo-extension, sha256 dc124223a016)
+Installed qwen3_guard 0.1.0 ($WORK/qwen3-guard-gufo-extension, sha256 dc124223a016)
 # (the same 9 donor warnings; "has not been validated by the Gufo maintainers" notice)
 # installed module: .hip_fatbin section 0x364f1 bytes; HeadRows symbols present

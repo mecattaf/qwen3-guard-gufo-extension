@@ -54,14 +54,14 @@ copy at c9fd7c57, measured 2026-12-10,
    `index.json`, with [REVIEW.md](REVIEW.md) as the review notes.
 
 The licence field is open: see [REVIEW.md](REVIEW.md) "Open: the licence
-field". The entry keeps `MIT` until the owner chooses.
+field". The entry keeps `MIT` until the maintainer chooses.
 
 Readiness against the registry's review list, as of 2026-12-10 (the
 catalogue fields and the licence row: 2026-12-11):
 
 | Item | State |
 |---|---|
-| Source licence: `MIT` in the entry, **open** (REVIEW.md: `MIT AND Apache-2.0`, or MIT with a written justification); model licences (Apache-2.0, weights not bundled, installed with `gufo model install` from the pinned official repositories) | written; the choice is the owner's |
+| Source licence: `MIT` in the entry, **open** (REVIEW.md: `MIT AND Apache-2.0`, or MIT with a written justification); model licences (Apache-2.0, weights not bundled, installed with `gufo model install` from the pinned official repositories) | written; the choice is the maintainer's |
 | Catalogue fields of rule #71 (`base_model`, `quantization`, `drafting`, `image_input`) | measured: `validate()`, `drafting_error()`, `index` and `check` at `8790aee` (above) |
 | Public surface only: `<gufo/ext/...>` headers, `gufo_ext_runtime`, for the GPU backend `gufo_ext_hip`, for the test-only NPU emulation `gufo_ext_core`; two experimental interfaces (`gufo::qwen_family` tokenizer, `gufo::npu`), declared in README | read, grep (REVIEW.md) |
 | No downloads, process launching or environment reads in `src/`; tests read model paths from `GUFO_QWEN3_GUARD_*_MODEL` | grep (REVIEW.md) |

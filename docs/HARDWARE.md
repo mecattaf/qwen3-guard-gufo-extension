@@ -62,9 +62,9 @@ Variables, as in the execution recipes:
 
 ```sh
 REPO=qwen3-guard-gufo-extension
-EXT=/var/tmp/extension-tests/$REPO
-B=/var/tmp/extension-tests/$REPO.build
-M=/opt/models/weights/gufoext-qwen3guard-gen-0.6b
+EXT=$WORK/$REPO
+B=$WORK/$REPO.build
+M=$MODELS/qwen3guard-gen-0.6b
 RENDER=/dev/dri/renderD128   # check which node is the gfx1151 iGPU first
 ```
 
@@ -77,10 +77,10 @@ Run in order; stop at the first failure and report it.
 `qwen3_guard_hip_gen_test`.
 
 ```sh
-nix develop /var/tmp/extension-tests/sdk/checked-profile --command \
-  bash /var/tmp/extension-tests/sdk/bin/intree.sh configure $EXT $B
-nix develop /var/tmp/extension-tests/sdk/checked-profile --command \
-  bash /var/tmp/extension-tests/sdk/bin/intree.sh build $EXT $B
+nix develop $WORK/sdk/checked-profile --command \
+  bash $WORK/sdk/bin/intree.sh configure $EXT $B
+nix develop $WORK/sdk/checked-profile --command \
+  bash $WORK/sdk/bin/intree.sh build $EXT $B
 ```
 
 **2. CPU gates again (no GPU).** All CPU tests pass with the model:
@@ -98,7 +98,7 @@ bring-up.
 ```sh
 runtime-test --allow-gpu $RENDER -- \
   $B/extensions/build/qwen3_guard/build/qwen3_guard_hip_gen_test \
-  --model $M --limit 8 --decoded 4 --out /var/tmp/extension-tests/$REPO.hip-smoke.json
+  --model $M --limit 8 --decoded 4 --out $WORK/$REPO.hip-smoke.json
 ```
 
 **4. GPU gates (all 198 conversations).** The CTest entry runs the full set
@@ -159,7 +159,7 @@ both in STATUS.md as measured, with the machine's load.
   151,936 logits per kept row through `Logits()` (host round trip of the
   hidden rows). If that shows in the timing, compute them on the device or
   make them opt-in.
-- **Stream on the GPU** is not planned (the owner's placement: Stream on the NPU);
+- **Stream on the GPU** is not planned (the maintainer's placement: Stream on the NPU);
   the Stream runner refuses `--guard-backend hip`.
 
 ## NPU Stream backend: measured on the NPU (2026-12-13)
@@ -184,14 +184,14 @@ the run, kept for reruns.
 
 ### Before the first run
 
-- **the owner's supervised reboot** (design 8.2 `guard-hw-iommu-gate`): IOMMU on
+- **the maintainer's supervised reboot** (design 8.2 `guard-hw-iommu-gate`): IOMMU on
   (`iommu=pt` or the default instead of `amd_iommu=off`), the `amdxdna`
   driver and firmware, XRT (`xrt-amdxdna`), and the fabric-clock unit. The
-  deployment-config' AGENTS.md still records the NPU path as decommissioned; the owner
+  the host's agent notes still records the NPU path as decommissioned; the maintainer
   amends it. Until then, do not run anything below.
 - **runtime-test has no NPU option** (read: it binds `/dev/kvm`, `/dev/kfd`
   and one render node, never `/dev/accel`). The NPU lane needs an
-  `--allow-accel /dev/accel/accel<N>` option in the wrapper (deployment-config) first;
+  `--allow-accel /dev/accel/accel<N>` option in the wrapper (host configuration) first;
   not done here. The commands below write it as `$ALLOW_NPU`.
 - **Locked memory.** XRT pins the arenas and staging buffers: 928 MiB for
   the default formats (q8x2 everywhere), 2220 MiB for bfp16 user turns with
@@ -210,9 +210,9 @@ Variables, as in the execution recipes:
 
 ```sh
 REPO=qwen3-guard-gufo-extension
-EXT=/var/tmp/extension-tests/$REPO
-B=/var/tmp/extension-tests/$REPO.build
-S=/opt/models/weights/gufoext-qwen3guard-stream-0.6b
+EXT=$WORK/$REPO
+B=$WORK/$REPO.build
+S=$MODELS/qwen3guard-stream-0.6b
 T=$B/extensions/build/qwen3_guard/build
 ALLOW_NPU="--allow-accel /dev/accel/accel0"   # not in runtime-test yet
 ```
@@ -296,7 +296,7 @@ runtime-test $ALLOW_NPU -- env GUFO_QWEN3_GUARD_STREAM_MODEL=$S \
   ctest --test-dir $B -R '^qwen3_guard\.npu_device$' --output-on-failure
 # or directly, with a report:
 runtime-test $ALLOW_NPU -- env GUFO_QWEN3_GUARD_STREAM_MODEL=$S \
-  $T/qwen3_guard_npu_device_test --out /var/tmp/extension-tests/$REPO.npu-device.json
+  $T/qwen3_guard_npu_device_test --out $WORK/$REPO.npu-device.json
 ```
 
 **6. Through gufo, then soak beside Flash-Next** (design 8.2

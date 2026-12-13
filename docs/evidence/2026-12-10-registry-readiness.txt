@@ -1,5 +1,5 @@
 # Registry readiness of 6de0bd316099ef014e778f46165ef93eb2b1f222 (2026-12-10, CET)
-# Everything below ran on storage host (fetch, digest, registry tools, source checks) or compute-host (SDK install,
+# Everything below ran on the storage host (fetch, digest, registry tools, source checks) or the build host (SDK install,
 # nm) as shown; no GPU or NPU device was opened. Labels: measured.
 
 ## 1. Clean fetch, as the registry's verify fetches (git init; fetch --depth 1 <source> <rev>; checkout FETCH_HEAD; core.autocrlf=false)
@@ -16,7 +16,7 @@ verify exit 0
 
 ## 3. gufo extension install of the same tree (rsync of the clean fetch without .git to compute-host), gufo 0.41.0's SDK, empty store and HOME,
 ##    runtime-test without device options, MemoryMax=12G, build.lock
-Installed qwen3_guard 0.1.0 (/var/tmp/extension-tests/qwen3-guard-gufo-extension, sha256 51981832ad94)
+Installed qwen3_guard 0.1.0 ($WORK/qwen3-guard-gufo-extension, sha256 51981832ad94)
 exit 0 in 36 s
 installed.json digest: 51981832ad9442198424ba9744d69c2d04008d599969090f007258bbfdfeb99e  (equals the registry digest)
 module: b3eee90d900a506e6bc1b14ad18c24832cd249c335f217d82dee1e43ccab5ba9  store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so
@@ -40,4 +40,4 @@ models.lock.json qwen3guard-gen-0.6b: 9 files at fada3b2f against acquisition gu
 models.lock.json qwen3guard-stream-0.6b: 9 files at 74e14791 against acquisition gufoext-qwen3guard-stream-0.6b (library-fetch exit 0)
 models.lock.json against the acquisition manifests: 18 files, sha256/size/revision mismatches: 0
 extension.json: 23 targets (7 libraries, 16 tests), 16 ctest names, 8 options, providers ['qwen3guard-gen', 'qwen3guard-stream'], keys ['safetensors:qwen3_guard_gen', 'safetensors:qwen3_guard_stream'], model_ids ['qwen3guard-gen-0.6b', 'qwen3guard-stream-0.6b'], models ['qwen3guard-gen-0.6b', 'qwen3guard-stream-0.6b']
-built on compute-host (in-tree build of 21:25, same sources): 7 libgufo_qwen3_guard*.a and 16 qwen3_guard_*_test executables, the names in extension.json
+built on the build host (in-tree build of 21:25, same sources): 7 libgufo_qwen3_guard*.a and 16 qwen3_guard_*_test executables, the names in extension.json

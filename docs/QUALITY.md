@@ -162,7 +162,7 @@ seven conversations also ran through `classify`, with 34 and 18 rows;
 earlier versions of this file and of DESIGN.md took that counter for the
 number of conversations.) Baseline: the CPU backend (FP32 on the BF16 weights,
 itself within 3.52e-06 of transformers on these rows). 3555 scored rows
-(60 query rows, template rows and 3495 reply rows), compute-host, 16
+(60 query rows, template rows and 3495 reply rows), the build host, 16
 threads, 2026-12-10.
 
 | Formats (pushes / long user turns) | risk agreement | category agreement | probability max abs diff | KL risk mean / max | flags equal | gate 4 |

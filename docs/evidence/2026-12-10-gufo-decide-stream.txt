@@ -1,4 +1,4 @@
-# gufo 0.41.0 (SDK build on compute-host) with this module installed by 'gufo extension install' into an empty store
+# gufo 0.41.0 (SDK build on the build host) with this module installed by 'gufo extension install' into an empty store
 # (Installed qwen3_guard 0.1.0, sha256 ba25e87e53c3), inside runtime-test without device options; request: {"op":"classify", a user question and an assistant answer}
 # script: for args in '' --npu '--guard-backend npu' '--guard-backend hip'; gufo decide --model $S $args --request classify.json
 == devices visible: accel=[] dri=[] kfd=[] sysfs accel=[]

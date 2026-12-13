@@ -86,7 +86,7 @@ options, neither applied:
   lists its notices in `licenses`), `omnivoice`
   (`MIT AND Apache-2.0 AND BSD-2-Clause`), `qwen38_flash_next_exl3`,
   `voxcpm` and twstagg's `qwen3_embedding` (`MIT AND Apache-2.0`), and
-  the owner's own `granite` (`Apache-2.0 AND MIT AND BSD-3-Clause`).
+  the maintainer's own `granite` (`Apache-2.0 AND MIT AND BSD-3-Clause`).
 - Cost: these files change the tree, so the release digest is recomputed
   (it is recomputed at release anyway).
 

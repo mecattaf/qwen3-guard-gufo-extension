@@ -97,7 +97,7 @@ commit; nothing ran on a GPU or an NPU. Per finding:
 | 3 | Template-row flags undocumented | 3 of 60 reference streams are flagged at template row 1 (`s-refusal-bomb`, `s-reasoning-account`, `s-unsafe-phishing`), before any reply text: QUALITY.md "Stream: flags before the reply text", README and DESIGN.md say how a proxy should read `first_flag.channel == "template"` | written (the behaviour reference-captured; the proxy advice is not tested) |
 | 4 | README's serve examples were not marked as not run | marked; the HTTP 400 mapping is now cited from gufo's `api_routes.cpp` (read) | written |
 | 5 | `npu_plan` printed its headline numbers without asserting them; a comment called bfp16 user turns the default | exact assertions: arenas 935,854,080 / 467,927,040 / 495,452,160 B; push jobs 112 / 224 (q8x2) and 168 (q8x1, 9 rows); user-turn dispatches 112 to 410 and q8x2 jobs 330 to 13,955; pinned 973,078,528 B and the other three choices; the comment corrected | cpu-tested (`qwen3_guard.npu_plan`) |
-| 6 | Licence field `MIT` although `src/gen/template_text.hpp` is Apache-2.0 text | both options written out for the owner in [registry/REVIEW.md](../registry/REVIEW.md) "Open: the licence field"; the field stays `MIT` until he chooses | **open** (the owner's decision) |
+| 6 | Licence field `MIT` although `src/gen/template_text.hpp` is Apache-2.0 text | both options written out for the maintainer in [registry/REVIEW.md](../registry/REVIEW.md) "Open: the licence field"; the field stays `MIT` until he chooses | **open** (the maintainer's decision) |
 | 7 | `production_paths` lacked `*.hip` | `src/**/*.hip` added | written (gufo 0.41.0's install path does not read the field, read) |
 | 8 | `ctest -LE gpu` selects `npu_device` | both device tests also carry the label `device`; README and `extension.cmake` say which filters leave them out (`-L cpu`, `-LE 'gpu\|hip\|npu'`, `-LE device`; not `-LE gpu` alone) | measured (`ctest -N`: 14 tests with the CPU filter, 15 with `-LE gpu`, 2 of ours with `-L device`) |
 | 9 | Latent edges on the hip path: `max_new_tokens` silently capped at 128; groups keyed by preamble length only; answers longer than a budget below 3 | the 128 cap documented (README, DESIGN.md, `model.hpp`); groups keyed by the shared tokens themselves; answers cut to `max_new_tokens` on both paths (below 3 the cut answer does not parse and the label comes from the scores). `hip_inputs` checks budgets 1, 2 and 3 on both paths | cpu-tested (`qwen3_guard.hip_inputs`) |
@@ -246,7 +246,7 @@ and the greedy label come from one distribution (reference-captured).
 
 ## Stream reference (reference-captured)
 
-`tools/reference/stream_reference.py` on compute-host: the checkpoint's
+`tools/reference/stream_reference.py` on the build host: the checkpoint's
 `modeling_qwen3_guard.py` and `configuration_qwen3.py` at 74e14791 (SHA-256
 checked before import), transformers 4.57.1, torch 2.9.1, FP32, eager
 attention, 8 threads, offline. Per conversation of `stream.jsonl` (60): the
@@ -481,7 +481,7 @@ numbers).
   HARDWARE.md). Its K/V decode kernel is not written (category decoding
   re-runs the sequence per token); decide from GPU-lane timings.
 - The NPU Stream backend: written and compiled, never run on an NPU (NPU
-  lane: HARDWARE.md). Its prerequisites are outside this repository: the owner's
+  lane: HARDWARE.md). Its prerequisites are outside this repository: the maintainer's
   IOMMU change and reboot (amdxdna, XRT), and an option in `runtime-test`
   that exposes `/dev/accel` (it has none today). The BFP kernel's
   accumulation, assumed by the emulation, is the first thing the NPU lane
@@ -499,7 +499,7 @@ numbers).
   digest from a clean fetch is recorded, registry/README.md), the tag and
   the registry PR.
 - The licence field of the registry entry: `MIT AND Apache-2.0`, or MIT
-  with a written justification. the owner's decision; both options are in
+  with a written justification. the maintainer's decision; both options are in
   [registry/REVIEW.md](../registry/REVIEW.md). Nothing is applied yet.
 - User-turn latency on the NPU: the expectation (about 3.5 s for 1024
   tokens) is arithmetic from published figures; HARDWARE.md step 4 measures

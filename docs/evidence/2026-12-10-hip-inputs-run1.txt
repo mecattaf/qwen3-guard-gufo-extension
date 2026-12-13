@@ -1,8 +1,8 @@
-# qwen3_guard.hip_inputs, first run (commit 2835fe4), compute-host, runtime-test, no GPU devices, 12 GiB cap.
+# qwen3_guard.hip_inputs, first run (commit 2835fe4), the build host, runtime-test, no GPU devices, 12 GiB cap.
 # One expectation of the test was wrong: two conversations that open with an assistant message have no
 # preamble (the template drops that message) and were correctly prefilled unshared as a third group.
 # The test now expects that (see 2026-12-10-ctest-cpu-hip.txt for the rerun).
-Working Directory: /var/tmp/extension-tests/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
+Working Directory: $WORK/qwen3-guard-gufo-extension.build/extensions/build/qwen3_guard/build
 cases: 48 (20 response-mode in the fixture), 6 decoded
 cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
 recording stand-in for hip over: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; re-prefill path (preambles shared per packed prefill)

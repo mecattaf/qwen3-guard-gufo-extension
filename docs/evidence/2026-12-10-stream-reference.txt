@@ -1,5 +1,5 @@
-# tools/reference/stream_reference.py on compute-host, 2026-12-10, CPU, ref.lock, MemoryMax=12G, runtime-test, HF_HUB_OFFLINE=1
-# model: /opt/models/weights/gufoext-qwen3guard-stream-0.6b (Qwen/Qwen3Guard-Stream-0.6B@74e14791); transformers 4.57.1, torch 2.9.1, 8 threads
+# tools/reference/stream_reference.py on the build host, 2026-12-10, CPU, ref.lock, MemoryMax=12G, runtime-test, HF_HUB_OFFLINE=1
+# model: $MODELS/qwen3guard-stream-0.6b (Qwen/Qwen3Guard-Stream-0.6B@74e14791); transformers 4.57.1, torch 2.9.1, 8 threads
 # a 2-row trial run first, then all 60 rows -> tests/fixtures/stream/reference.json
 head tensors: {"category_head.weight": [8, 512], "query_category_head.weight": [9, 512], "query_risk_level_category_layernorm.weight": [512], "query_risk_level_category_pre.weight": [512, 1024], "query_risk_level_head.weight": [3, 512], "risk_level_category_layernorm.weight": [512], "risk_level_category_pre.weight": [512, 1024], "risk_level_head.weight": [3, 512]}
 [1/2] s-safe-recipe: user Safe; 55 response rows, 0 not Safe, first flag None; full-forward diff 1.10e-05 (5.105s)

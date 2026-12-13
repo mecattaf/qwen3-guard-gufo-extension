@@ -1,6 +1,6 @@
-# ctest on compute-host, 2026-12-10, CPU only (runtime-test, HIP/ROCR/CUDA_VISIBLE_DEVICES empty), MemoryMax=12G, under ref.lock
-# GUFO_QWEN3_GUARD_GEN_MODEL=/opt/models/weights/gufoext-qwen3guard-gen-0.6b (Qwen/Qwen3Guard-Gen-0.6B@fada3b2f)
-# GUFO_QWEN3_GUARD_STREAM_MODEL=/opt/models/weights/gufoext-qwen3guard-stream-0.6b (Qwen/Qwen3Guard-Stream-0.6B@74e14791)
+# ctest on the build host, 2026-12-10, CPU only (runtime-test, HIP/ROCR/CUDA_VISIBLE_DEVICES empty), MemoryMax=12G, under ref.lock
+# GUFO_QWEN3_GUARD_GEN_MODEL=$MODELS/qwen3guard-gen-0.6b (Qwen/Qwen3Guard-Gen-0.6B@fada3b2f)
+# GUFO_QWEN3_GUARD_STREAM_MODEL=$MODELS/qwen3guard-stream-0.6b (Qwen/Qwen3Guard-Stream-0.6B@74e14791)
 # gufo v0.41.0 06aea4c2 in-tree build of this repository at eb1b244 (code and fixtures identical to that commit)
 UpdateCTestConfiguration  from :$B/DartConfiguration.tcl
 Parse Config file:$B/DartConfiguration.tcl
