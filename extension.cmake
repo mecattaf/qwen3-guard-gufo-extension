@@ -26,7 +26,9 @@ gufo_extension_target(
     src/backbone/prefix_cache.cpp
     src/backbone/tensor_file.cpp
     src/backbone/thread_pool.cpp
+    src/backbone/weight_set.cpp
     src/backbone/hip/plan.cpp
+    src/backbone/hipx/plan.cpp
     src/backbone/npu/npu_backbone.cpp
     src/backbone/npu/plan.cpp
     src/backbone/npu/q8_quant.cpp
@@ -101,6 +103,11 @@ gufo_extension_target(
     src/gen/model.cpp
     src/gen/moderation.cpp
     src/gen/runner.cpp
+    src/chat/complete.cpp
+    src/chat/prompt.cpp
+    src/chat/provider.cpp
+    src/chat/request.cpp
+    src/stream/gpu_provider.cpp
     src/stream/heads.cpp
     src/stream/model.cpp
     src/stream/runner.cpp
@@ -112,6 +119,8 @@ gufo_extension_target(
     gufo_ext_runtime
 )
 
+# The sized hip backend (src/backbone/hipx, every shape but 0.6B) is part of
+# this target too; its host-only planner is in gufo_qwen3_guard_backbone.
 # The hip backend of the backbone for Qwen3Guard-Gen: the engine and kernels
 # of gufo's in-tree qwen3_reranker at 06aea4c2 (MIT; UPSTREAM.md), compiled for
 # gfx1151. Only HIP builds have this target. Written and compiled; not yet run.
@@ -120,6 +129,8 @@ gufo_extension_target(
   SOURCES
     src/backbone/hip/engine.cpp
     src/backbone/hip/hip_backbone.cpp
+    src/backbone/hipx/engine.cpp
+    src/backbone/hipx/hipx_backbone.cpp
   LINK_LIBRARIES
     gufo_qwen3_guard_backbone
     gufo_ext_runtime
@@ -128,7 +139,7 @@ gufo_extension_target(
 )
 if(TARGET gufo_qwen3_guard_hip)
   gufo_extension_hip_sources(gufo_qwen3_guard_hip
-    SOURCES src/backbone/hip/kernels.hip)
+    SOURCES src/backbone/hip/kernels.hip src/backbone/hipx/ops.hip)
   # kernels.hpp includes the host planner (plan.hpp, std::span).
   set_target_properties(gufo_qwen3_guard_hip PROPERTIES
     HIP_STANDARD 20 HIP_STANDARD_REQUIRED YES)
@@ -243,6 +254,64 @@ if(TARGET qwen3_guard_hip_gen_test)
     ENGINE_ENABLE_HIP=1)
 endif()
 
+# Sized models (4B, 8B): sharded weights, the size table and the probes (this
+# package), the hipx planner, and the parity tests of the Gen, Stream and
+# SafeRL providers (CPU backend, GUFO_QWEN3_GUARD_SIZED_GEN_MODEL,
+# GUFO_QWEN3_GUARD_SIZED_STREAM_MODEL, GUFO_QWEN3_GUARD_SAFERL_MODEL; 77
+# without them). The hipx_* device tests run on the GPU lane only.
+gufo_extension_target(
+  NAME qwen3_guard_sized_weights_test
+  SOURCES tests/sized_weights_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_sized_probe_test
+  SOURCES tests/sized_probe_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_hipx_plan_test
+  SOURCES tests/hipx_plan_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_sized_gen_parity_test
+  SOURCES tests/sized_gen_parity_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_sized_stream_parity_test
+  SOURCES tests/sized_stream_parity_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_saferl_prompt_test
+  SOURCES tests/saferl_prompt_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+gufo_extension_target(
+  NAME qwen3_guard_saferl_parity_test
+  SOURCES tests/saferl_parity_test.cpp
+  LINK_LIBRARIES gufo_qwen3_guard_runtime gufo_qwen3_guard
+                 gufo_qwen3_guard_backbone gufo_ext_runtime
+)
+foreach(device_test IN ITEMS hipx_equiv hipx_gen hipx_stream hipx_saferl)
+  gufo_extension_target(
+    NAME qwen3_guard_${device_test}_test
+    SOURCES tests/${device_test}_test.cpp
+    LINK_LIBRARIES gufo_qwen3_guard_hip gufo_qwen3_guard_runtime
+                   gufo_qwen3_guard gufo_qwen3_guard_backbone gufo_ext_runtime
+                   gufo_ext_hip hip::host
+  )
+  if(TARGET qwen3_guard_${device_test}_test)
+    target_compile_definitions(qwen3_guard_${device_test}_test PRIVATE
+      ENGINE_ENABLE_HIP=1)
+  endif()
+endforeach()
+
 # The npu backend's CPU tests (no NPU is opened by any of them).
 gufo_extension_target(
   NAME qwen3_guard_npu_plan_test
@@ -277,7 +346,13 @@ gufo_extension_target(
                  gufo_qwen3_guard_backbone gufo_ext_core gufo_ext_runtime
 )
 
-foreach(test IN ITEMS qwen3_guard_prompt_test qwen3_guard_gen_parity_test
+foreach(test IN ITEMS qwen3_guard_sized_gen_parity_test
+                      qwen3_guard_sized_stream_parity_test
+                      qwen3_guard_saferl_prompt_test
+                      qwen3_guard_saferl_parity_test
+                      qwen3_guard_hipx_equiv_test qwen3_guard_hipx_gen_test
+                      qwen3_guard_hipx_stream_test qwen3_guard_hipx_saferl_test
+                      qwen3_guard_prompt_test qwen3_guard_gen_parity_test
                       qwen3_guard_answer_test qwen3_guard_retokenizer_test
                       qwen3_guard_stream_parity_test qwen3_guard_hip_inputs_test
                       qwen3_guard_hip_gen_test qwen3_guard_npu_emulation_test
@@ -374,6 +449,58 @@ if(TARGET qwen3_guard_hip_gen_test)
     SKIP_RETURN_CODE 77
     TIMEOUT 3600)
 endif()
+
+# Sized models. Names and labels fixed by the plan (docs/sizes); model-dependent
+# tests skip with 77.
+if(TARGET qwen3_guard_sized_weights_test)
+  add_test(NAME qwen3_guard.sized_weights COMMAND qwen3_guard_sized_weights_test)
+  set_tests_properties(qwen3_guard.sized_weights PROPERTIES
+    LABELS "qwen3_guard;cpu;sizes;backbone")
+endif()
+if(TARGET qwen3_guard_sized_probe_test)
+  # Synthetic directories always; the real checkpoints under
+  # GUFO_QWEN3_GUARD_LIBRARY (default /mnt/library/weights) when present.
+  add_test(NAME qwen3_guard.sized_probe COMMAND qwen3_guard_sized_probe_test)
+  set_tests_properties(qwen3_guard.sized_probe PROPERTIES
+    LABELS "qwen3_guard;cpu;sizes;probe")
+endif()
+if(TARGET qwen3_guard_hipx_plan_test)
+  add_test(NAME qwen3_guard.hipx_plan COMMAND qwen3_guard_hipx_plan_test)
+  set_tests_properties(qwen3_guard.hipx_plan PROPERTIES
+    LABELS "qwen3_guard;cpu;sizes;plan"
+    SKIP_RETURN_CODE 77)
+endif()
+# The CPU suite runs the 4B parity tests on the plan's CPU subsets (12 Gen
+# conversations, 6 Stream conversations, 4 SafeRL prompts: a 4B forward on
+# the CPU backend takes seconds); run a binary without --limit for its whole
+# fixture. The GPU tests below always run the whole fixture.
+set(qwen3_guard_sized_gen_parity_args --limit 12)
+set(qwen3_guard_sized_stream_parity_args --limit 6)
+set(qwen3_guard_saferl_prompt_args)
+set(qwen3_guard_saferl_parity_args --limit 4)
+foreach(sized IN ITEMS sized_gen_parity sized_stream_parity saferl_prompt
+                       saferl_parity)
+  if(TARGET qwen3_guard_${sized}_test)
+    add_test(NAME qwen3_guard.${sized}
+      COMMAND qwen3_guard_${sized}_test ${qwen3_guard_${sized}_args})
+    set_tests_properties(qwen3_guard.${sized} PROPERTIES
+      LABELS "qwen3_guard;cpu;sizes;quality;external-model"
+      RESOURCE_LOCK qwen3_guard_model
+      SKIP_RETURN_CODE 77
+      TIMEOUT 3600)
+  endif()
+endforeach()
+foreach(sized IN ITEMS hipx_equiv hipx_gen hipx_stream hipx_saferl)
+  if(TARGET qwen3_guard_${sized}_test)
+    add_test(NAME qwen3_guard.${sized}
+      COMMAND qwen3_guard_${sized}_test --out ${sized}_report.json)
+    set_tests_properties(qwen3_guard.${sized} PROPERTIES
+      LABELS "qwen3_guard;gpu;hip;gfx1151;device;sizes;quality;external-model"
+      RESOURCE_LOCK qwen3_guard_model
+      SKIP_RETURN_CODE 77
+      TIMEOUT 3600)
+  endif()
+endforeach()
 
 # The npu backend. Every test here but qwen3_guard.npu_device is a CPU test
 # whose labels avoid "npu", so the CPU lane (-LE 'gpu|hip|npu') runs it; none

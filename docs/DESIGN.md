@@ -5,23 +5,29 @@ How the qwen3_guard extension is built, and why. What has actually run is in
 
 ## Packaging
 
-One extension, two decision providers, one shared backbone:
+One extension, four decision providers, one shared backbone:
 
-| Provider | Model id | Probe | State |
+| Provider | Model ids | Probe | State |
 |---|---|---|---|
-| `qwen3guard-gen` | `qwen3guard-gen-0.6b` | `architectures` has `Qwen3ForCausalLM`, `model.safetensors` exists, and the chat template in `tokenizer_config.json` contains `<BEGIN SAFETY POLICY>` and `'Safety: Controversial'` | runs on the CPU |
-| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel` and `config.json` has the five head sizes | runs on the CPU (heads, sessions, re-tokenizer); with `--npu` on the XDNA NPU (measured on an XDNA NPU on 2026-12-13: device bits equal the CPU emulation of its number formats) |
+| `qwen3guard-gen` | `qwen3guard-gen-0.6b`, `qwen3guard-gen-4b`, `qwen3guard-gen-8b` | `architectures` has `Qwen3ForCausalLM`, the weights are `model.safetensors` or an index plus shards, the chat template in `tokenizer_config.json` contains `<BEGIN SAFETY POLICY>` and `'Safety: Controversial'`, and the shape is one of the size table's three | all three measured on the GPU (2026-12-13) |
+| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel`, `config.json` has the five head sizes, and the trunk is the 0.6B shape | on the XDNA NPU (measured on 2026-12-13: device bits equal the CPU emulation of its number formats); the CPU backend is a test reference |
+| `qwen3guard-stream-gpu` | `qwen3guard-stream-4b`, `qwen3guard-stream-8b` | as `qwen3guard-stream`, with hidden 2560 or 4096 | 4B and 8B measured on the GPU (2026-12-13) |
+| `qwen3-saferl` | `qwen3-4b-saferl` | `Qwen3ForCausalLM`, the 4B shape, no Gen template, and a `README.md` that names `Qwen3-4B-SafeRL` (a directory name is never evidence) | measured on the GPU (2026-12-13) |
 
 The Gen probe looks at the template text, not the architecture alone, so a
 plain Qwen3 chat model or gufo's own Qwen3-Reranker is never taken for the
-guard (tests/probe_test.cpp). Resolve then requires the Qwen3-0.6B shape (28
-layers, hidden 1024, 16/8 heads of 128, intermediate 3072, vocabulary
-151936); larger Qwen3Guard sizes are refused with "this release runs
-Qwen3Guard-Gen-0.6B only".
+guard (tests/probe_test.cpp, tests/sized_probe_test.cpp). Resolve requires
+one of the three shapes of the size table (`backbone::SizeName`): 0.6B (28
+layers, hidden 1024, 16/8 heads of 128, intermediate 3072), 4B (36 layers,
+hidden 2560, 32/8 heads of 128, intermediate 9728) or 8B (36 layers, hidden
+4096, 32/8 heads of 128, intermediate 12288), all with vocabulary 151936;
+any other shape is refused with a message that names it.
 
-Placement: Gen on the GPU (HIP), Stream on the NPU beside Flash-Next (both
-written and compiled, neither run on its device). The CPU backend is built
-always and is the oracle for both.
+Placement: Gen and every 4B or 8B model on the GPU (HIP, gfx1151), Stream-0.6B
+on the NPU. The 0.6B shape runs on the fused engine of `src/backbone/hip/`;
+every other shape on the generic-GEMM engine of `src/backbone/hipx/` ("Sized
+GPU backend" below). The CPU backend is built always and is the oracle for
+all of them; no provider serves on it.
 
 ## Backbone and backends
 
@@ -45,7 +51,7 @@ always and is the oracle for both.
   `keep_last` rows of each sequence (hidden rows and logits over `head_ids`),
   keeping no state. The default runs `Forward` per sequence; hip packs them
   into one forward and runs a shared prefix once.
-- `KeepsKv()`: false for hip, whose states hold token ids only.
+- `KeepsKv()`: false for hip and hipx, whose states hold token ids only.
 - `DeviceLostError`: thrown when the GPU is gone; the Gen runner then refuses
   every later request (gufo's `DecisionRunner` has no `device_lost` hook in
   API 0.3.76, unlike `RerankRunner`).
@@ -60,7 +66,7 @@ extension's pattern (Q8Gemm for up to 16 rows; for longer prompts Q8Gemm by
 default, BfpGemm as lfm3 does available; host ops for norms, RoPE and
 attention): "NPU backend" below.
 
-### HIP backend (written, compiled, not run)
+### HIP backend (measured on gfx1151, 2026-12-13)
 
 `src/backbone/hip/` is adapted from gufo's in-tree Qwen3-Reranker engine at
 06aea4c2 (MIT): the kernels with few changes, the engine with more (the
@@ -251,6 +257,87 @@ allow (gufo's install guide: `LimitMEMLOCK=infinity`):
 | q8x1 everywhere | 448 MiB | - | 32 MiB | 480 MiB |
 | bfp16 user turns, q8x2 pushes | 896 MiB | 512 MiB | 812 MiB | 2220 MiB |
 | bfp16 everywhere | - | 512 MiB | 780 MiB | 1292 MiB |
+
+### Sized GPU backend (`src/backbone/hipx/`; measured on gfx1151, 2026-12-13)
+
+Every shape but 0.6B runs on a second GPU engine, the "generic-GEMM"
+engine. `CreateBackbone` with `Backend::kHip` takes the fused 0.6B engine
+(`BackendFactories::hip`) for the 0.6B shape and `BackendFactories::hip_sized`
+(`hipx::CreateSizedHipBackbone`) for any other shape of the size table; a
+build without HIP has neither, and the GPU providers then refuse to serve.
+
+- **Shape and weights.** The runtime shape comes from `config.json` (36
+  layers; hidden 2560 or 4096; 32 query and 8 key/value heads of 128;
+  intermediate 9728 or 12288). The official BF16 shards are read through
+  `WeightSet` one tensor at a time and uploaded unchanged with row pitch
+  k + 64; q|k|v and gate|up are stacked. A tied model (4B) uses the
+  embedding as its output head and does not upload the stored `lm_head`;
+  Gen-8B (untied) uploads its `lm_head.weight`; Stream (`output_head=false`)
+  uploads none.
+- **Per layer.** RMSNorm to BF16; the donor's shape-generic `k::Gemm`
+  (gufo's in-tree `qwen3_reranker` at 06aea4c2, MIT: BF16 weights and BF16
+  inputs, FP32 accumulation) for q|k|v, o, gate|up and down; per-head q/k
+  RMSNorm and RoPE in FP32; causal grouped-query attention in FP32 with an
+  online softmax (one block per query row and key/value head, the group's
+  four query heads together); SiLU(gate) x up to BF16; residual adds in
+  FP32. Final norm on the kept rows; a tiled output-head kernel reads the
+  label ids (or the whole vocabulary) from the hidden rows on the device.
+- **Batching.** Several sequences per forward as contiguous row ranges, each
+  row attending only to its own sequence; at most 4096 rows per forward, and
+  a longer sequence runs alone. A row's result does not depend on which
+  other rows share its forward.
+- **No K/V between calls** (`KeepsKv()` false), exactly like the 0.6B hip
+  engine: states hold token ids and every forward re-runs the sequence from
+  position 0. That is what makes the engine simple and its results
+  independent of history, and it has a cost: Gen's category decoding,
+  Stream's pushes and SafeRL's greedy tokens each re-run the whole sequence
+  (re-prefill). A device K/V state is a later release.
+- **Device checks.** `Engine::Create` refuses a device that is not gfx1151
+  (the fatbin holds only gfx1151 code); a lost device raises
+  `DeviceLostError`, after which the runner refuses every request;
+  cancellation is checked before each layer.
+- **Expected device memory** (computed by the planner from the checkpoint
+  headers, `qwen3_guard.hipx_plan`; not measured): 4B 8.19 GB of weights,
+  Gen-8B 16.56 GB, Stream-8B 15.32 GB, plus 0.54 GB (4B) or 0.71 GB (8B)
+  of workspace at 4096 rows.
+- **Not done here**: fused epilogues, WMMA attention, shared-prefix
+  deduplication, a tile planner. Attention is plain FP32 and reads keys
+  from global memory, so it dominates on contexts of several thousand
+  tokens. Correctness first; the device lane says whether speed needs more.
+
+`UPSTREAM.md` lists, per file, what comes from the donor and what is new.
+
+### Stream on the GPU (`qwen3guard-stream-gpu`)
+
+Stream-4B and Stream-8B share the 0.6B provider's session layer, heads and
+re-tokenizer. The 36-layer trunk runs on the hipx engine with no output
+head; the two small head stacks (four matrices each, inner size 512) run on
+the host in FP32 on the final-norm hidden rows the device returns, with the
+same `src/stream/heads.cpp` that the NPU provider uses. On a backend without
+K/V, `StreamModel::Run` does one forward per call over the whole sequence
+and keeps only the new rows; session K/V budgeting is skipped. A one-shot
+`classify` of a reply takes two forwards (three when reasoning text and
+content text are both given); a streamed `push` re-runs the whole sequence,
+so its cost grows with the reply. Defaults: 4 streams, 1024 user tokens,
+1024 reply tokens (`--guard-stream-*`). The provider refuses any
+`--guard-backend` but hip, a build without the sized hip factory, and a host
+without a gfx1151 GPU.
+
+### SafeRL (`qwen3-saferl`): bounded greedy completion
+
+Qwen3-4B-SafeRL is a plain Qwen3 chat model. Gufo 0.41.0 has no dense Qwen3
+text runner, and a `text_generation` provider would need a K/V decode kernel
+and the whole chat surface, so this release serves it as a decision
+provider: `{"messages": [...], "max_new_tokens": N}` (N from 1 to 256,
+default 128) in, `{"text", "finish_reason", "usage"}` out. `src/chat/`
+renders the checkpoint's Qwen3 chat template for system, user and assistant
+text messages with thinking disabled (tools, tool messages, non-text content
+and unknown roles are refused); control tokens the template writes are
+parsed, message text is encoded as plain text (as Gen does). Decoding is
+greedy and stops at `<|im_end|>`, `<|endoftext|>` or the cap; on the hip
+engine every token re-runs the sequence. OpenAI keys the provider does not
+implement (`tools`, sampling controls, `stream: true`, `max_tokens`, ...)
+are refused by name. It is not an OpenAI chat endpoint.
 
 ### CPU backend
 

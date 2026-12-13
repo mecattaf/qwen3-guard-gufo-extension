@@ -1,0 +1,81 @@
+{
+ "schema": "qwen3_guard.sized-summary.v1",
+ "step": "hipx_equiv",
+ "model": "gufoext-qwen3guard-gen-0.6b",
+ "exit_status": 1,
+ "status": "failed",
+ "wall_seconds": 169.19,
+ "time": {
+  "elapsed": "2:49.18",
+  "max_rss_kib": 2103168,
+  "time_exit_status": 1
+ },
+ "memory": {
+  "samples": 321,
+  "gtt_used_bytes_min": 17235968,
+  "gtt_used_bytes_peak": 4992331776,
+  "gtt_used_bytes_delta": 4975095808,
+  "vram_used_bytes_peak": 156028928,
+  "rss_kib_peak_sampled": null
+ },
+ "test": {
+  "gate_lines": [
+   "PASS  hipx states keep token ids (KeepsKv false) on Backend::kHip",
+   "PASS  both backends ran the batch",
+   "FAIL  E1 hidden rows hipx vs hip: max |diff| 4.933e-01 (limit 2e-02; largest |value| 96.845)",
+   "FAIL  E2 label logits hipx vs hip: max |diff| 5.242e-02 (limit 5e-02)",
+   "PASS  E2 label argmax equal on every case (0 differ)",
+   "PASS  E3 every case alone gives the batch's bits",
+   "PASS  E3 the batch in reverse order gives the same bits",
+   "PASS  E3 Forward on a state (whole, and in two calls) gives PrefillLast's bits",
+   "PASS  E3 the device label readout equals Logits() on the hidden rows",
+   "PASS  E3 whole-vocabulary Logits() gives the label rows' bits",
+   "PASS  E3 one forward per sequence (max_rows 1) gives the same bits",
+   "PASS  E3 a cancelled call returns false; the next gives the same bits",
+   "PASS  E3 an out-of-range id throws invalid_argument; the backend still works",
+   "FAIL  hipx_equiv: 2 failure(s)"
+  ],
+  "gates_passed": 11,
+  "gates_failed": 3,
+  "note_lines": [
+   "NOTE  vs cpu: hidden hip 6.019e-01 hipx 5.624e-01; label logits hip 4.949e-02 hipx 5.344e-02"
+  ],
+  "skip_lines": [],
+  "numbers": {
+   "hipx_equiv": [
+    {
+     "value": 2.0,
+     "unit": ""
+    }
+   ]
+  }
+ },
+ "no_usable_gpu_refusal": false,
+ "ctest_name": "qwen3_guard.hipx_equiv",
+ "report_file": "hipx_equiv_report.json",
+ "report": {
+  "schema": "qwen3_guard.hipx-equiv.v1",
+  "cases": 8,
+  "tokens": 5220,
+  "hipx_load_seconds": 10.347315583,
+  "hip": "hip backend (gfx1151; gufo qwen3_reranker engine): 28 layers, hidden 1024, heads 16/8 x 128, bf16 GEMM inputs on BF16 weights, f16 K/V, fp32 residual, norms and head; K/V not kept between calls (re-prefill); output head: tied embedding (the stored lm_head.weight is not read on this backend); 1236140288 weight bytes on the device",
+  "hipx": "hip sized backend (gfx1151; generic-GEMM engine, 0.6b): 28 layers, hidden 1024, heads 16/8 x 128, intermediate 3072; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: tied embedding (the stored lm_head.weight is not uploaded); 1236140288 weight bytes on the device",
+  "hipx_weight_bytes": 1236140288,
+  "hipx_vs_hip": {
+   "hidden_max_abs_diff": 0.49327564239501953,
+   "hidden_max_abs_value": 96.84495544433594,
+   "label_logit_max_abs_diff": 0.05241966247558594,
+   "label_argmax_diffs": 0,
+   "hip_seconds": 0.281968524,
+   "hipx_seconds": 4.465993041
+  },
+  "vs_cpu": {
+   "hip_hidden_max_abs_diff": 0.6019248962402344,
+   "hipx_hidden_max_abs_diff": 0.5623569488525391,
+   "hip_label_logit_max_abs_diff": 0.04949188232421875,
+   "hipx_label_logit_max_abs_diff": 0.05343818664550781,
+   "cpu_seconds": 123.486220583
+  },
+  "failures": 2
+ }
+}

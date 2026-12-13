@@ -15,7 +15,7 @@ ran), **not done**.
 | No network access | none: no sockets, HTTP clients or URLs in `src/` or the test sources | grep `socket(`, `connect(`, `curl`, `http://`, `https://` in `src/`, `tests/`; read |
 | No process launching | none: no `system`, `popen`, `exec*`, `fork`, `posix_spawn` | grep in `src/`, `tests/` |
 | No `dlopen`/`dlsym` | none | grep |
-| No environment harvesting | `src/` reads no environment variable. Tests read only `GUFO_QWEN3_GUARD_GEN_MODEL` and `GUFO_QWEN3_GUARD_STREAM_MODEL` (model directories) | grep `getenv` |
+| No environment harvesting | `src/` reads no environment variable. Tests read only `GUFO_QWEN3_GUARD_GEN_MODEL`, `GUFO_QWEN3_GUARD_STREAM_MODEL`, `GUFO_QWEN3_GUARD_SIZED_GEN_MODEL`, `GUFO_QWEN3_GUARD_SIZED_STREAM_MODEL`, `GUFO_QWEN3_GUARD_SAFERL_MODEL` (model directories) and `GUFO_QWEN3_GUARD_LIBRARY` (the directory whose checkpoints the header-only tests read when present) | grep `getenv` (sizes branch, 2026-12-13) |
 | Files only under model, cache or user paths | `src/` opens only the model directory given by `--model` (safetensors, `config.json`, tokenizer files) and, with `--npu`, gufo's installed NPU designs through `gufo::npu::FindDesign`; it writes no files. Tests write synthetic checkpoints under the system temporary directory and reports only where `--out` says | grep `ofstream\|fopen\|create_directories`; read |
 | No telemetry | none | read |
 | Static constructors without side effects | the only namespace-scope objects with state are a mutex and a flag in `src/backbone/npu/device_gemm.cpp`; the NPU is opened on first use with `--npu`, never at load | grep; read |
@@ -48,9 +48,9 @@ ran), **not done**.
 
 | Item | Answer | How |
 |---|---|---|
-| Providers | `qwen3guard-gen` and `qwen3guard-stream`, capability `decision`, both registered by `gufo_qwen3_guard_providers` (`src/provider.cpp`) | read |
-| Keys and probes | `safetensors:qwen3_guard_gen`, `safetensors:qwen3_guard_stream`; `src/probe.cpp` (cpu-tested, `qwen3_guard.probe`) | read; cpu-tested |
-| Model ids | `qwen3guard-gen-0.6b`, `qwen3guard-stream-0.6b`; no registry entry is named `qwen3_guard` and the strings `qwen3guard`/`qwen3_guard` appear nowhere in the registry's `index.json` (the index lists entries, not model ids, so another extension's manifest was not checked) | grep of the registry's `index.json` (staged at c9fd7c57), and on 2026-12-11 of the 27 entry files at 8790aee: none matches |
+| Providers | `qwen3guard-gen` and `qwen3guard-stream`, capability `decision`, both registered by `gufo_qwen3_guard_providers` (`src/provider.cpp`). The sizes branch adds `qwen3guard-stream-gpu` and `qwen3-saferl` (same target, capability `decision`, `serving.hip` true); `gufo diagnose` with the SDK-installed module lists all four (2026-12-13) | read; measured without a GPU |
+| Keys and probes | `safetensors:qwen3_guard_gen`, `safetensors:qwen3_guard_stream`; the sizes branch adds `safetensors:qwen3_guard_stream_gpu` and `safetensors:qwen3_saferl`; `src/probe.cpp` (cpu-tested, `qwen3_guard.probe`, `qwen3_guard.sized_probe`) | read; cpu-tested |
+| Model ids | `qwen3guard-gen-0.6b`, `qwen3guard-stream-0.6b`; the sizes branch adds `qwen3guard-gen-4b`, `qwen3guard-gen-8b`, `qwen3guard-stream-4b`, `qwen3guard-stream-8b`, `qwen3-4b-saferl` (to be checked against the registry at filing); no registry entry is named `qwen3_guard` and the strings `qwen3guard`/`qwen3_guard` appear nowhere in the registry's `index.json` (the index lists entries, not model ids, so another extension's manifest was not checked) | grep of the registry's `index.json` (staged at c9fd7c57), and on 2026-12-11 of the 27 entry files at 8790aee: none matches |
 | Options | `--guard-backend`, `--guard-threads`, `--npu`, five `--guard-stream-*`; each parsed in `src/options.cpp` for the providers the manifest lists | read; cpu-tested (`qwen3_guard.npu_runner` parses `--npu` and `--guard-backend`) |
 | Targets | 7 libraries and 16 test executables in `extension.json`, the same names and `requires` as `extension.cmake` (hip only with `hip`, tests with `testing`) | read; compiled |
 | Tests and labels | 16 ctest names in `extension.json`; label `qwen3_guard`; GPU and NPU tests labelled `gpu`/`npu` and skip with 77 | read |

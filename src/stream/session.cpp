@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <stdexcept>
 #include <utility>
 
 namespace gufo::models::qwen3_guard::stream {
@@ -70,6 +71,7 @@ struct SessionManager::Session {
   bool flagged{false};
   std::optional<FirstFlag> first;
   std::vector<std::int32_t> ids;
+  std::vector<Row> pending_open;  // deferred opening rows (see UserImpl)
   std::chrono::steady_clock::time_point last_used;
 };
 
@@ -86,6 +88,7 @@ SessionManager::SessionManager(StreamModel& model, Limits limits, Clock clock)
   if (it == risk.end())
     throw std::invalid_argument("the response risk labels have no \"Safe\"");
   safe_index_ = static_cast<int>(it - risk.begin());
+  budget_kv_ = model_.backbone().KeepsKv();
   std::random_device rd;
   rng_.seed((static_cast<std::uint64_t>(rd()) << 32) ^ rd());
 }
@@ -170,6 +173,8 @@ SessionManager::Session& SessionManager::Get(const std::string& id) {
 }
 
 void SessionManager::Reserve(std::size_t bytes) {
+  if (!budget_kv_)
+    return;  // token-id states: no K/V to budget
   if (reserved_ + bytes > Budget())
     throw StreamError(
         kOverLimit, "the K/V budget of " + std::to_string(Budget()) +
@@ -204,7 +209,7 @@ std::string SessionManager::Open(const std::string& stream_id,
                           "close one or wait for an idle one to expire");
   Reserve(SessionBytes());
   auto s = NewSession(include_reasoning);
-  s->reserved = SessionBytes();
+  s->reserved = budget_kv_ ? SessionBytes() : 0;
   s->id = stream_id.empty() ? NewId() : stream_id;
   const std::string id = s->id;
   sessions_[id] = std::move(s);
@@ -249,7 +254,8 @@ Progress SessionManager::ProgressOf(const Session& s) const {
 }
 
 UserResult SessionManager::UserImpl(Session& s,
-                                    std::span<const Message> messages) {
+                                    std::span<const Message> messages,
+                                    bool defer_open) {
   if (s.phase != Session::Phase::kOpened)
     Bad("this stream already has its user turn; open a new stream for the "
         "next turn");
@@ -273,7 +279,10 @@ UserResult SessionManager::UserImpl(Session& s,
   }
   for (const std::int32_t id : open)
     todo.push_back(MakeRow(id, Channel::kTemplate));
-  u.rows = RunRows(s, todo);
+  if (defer_open)
+    s.pending_open = std::move(todo);
+  else
+    u.rows = RunRows(s, todo);
   auto encode = [this](std::string_view t) { return model_.Text(t); };
   auto bytes = [this](std::int32_t id) { return model_.TokenBytes(id); };
   Retokenizer::Options o;
@@ -301,7 +310,7 @@ PushResult SessionManager::PushImpl(Session& s, std::string_view text,
   // Work on copies so that a refused push leaves the session unchanged.
   std::optional<Retokenizer> reasoning = s.reasoning, content = s.content;
   Phase phase = s.phase;
-  std::vector<Row> todo;
+  std::vector<Row> todo = s.pending_open;
   auto add = [&](const std::vector<RetokenizedToken>& toks, Channel ch) {
     for (const RetokenizedToken& t : toks)
       todo.push_back(MakeRow(t.id, t.template_text ? Channel::kTemplate : ch,
@@ -348,6 +357,7 @@ PushResult SessionManager::PushImpl(Session& s, std::string_view text,
   s.reasoning = std::move(reasoning);
   s.content = std::move(content);
   s.phase = phase;
+  s.pending_open.clear();
   PushResult r;
   r.rows = RunRows(s, todo);
   r.progress = ProgressOf(s);
@@ -391,8 +401,13 @@ Conversation SessionManager::Converse(Session& s,
         "user message");
   Conversation c;
   c.stream_id = s.id;
-  c.user = UserImpl(s, messages.first(last_user + 1));
-  if (last_user + 1 < messages.size()) {
+  const bool has_reply = last_user + 1 < messages.size();
+  // A backend without K/V pays for the whole sequence in every forward:
+  // the opening rows ride in the first push's forward (two forwards in all).
+  const bool defer = has_reply && !budget_kv_;
+  c.user = UserImpl(s, messages.first(last_user + 1), defer);
+  const std::size_t n_open = s.pending_open.size();
+  if (has_reply) {
     const Message& a = messages[last_user + 1];
     if (a.role != "assistant")
       Bad("the message after the last user message must be the assistant's");
@@ -408,6 +423,31 @@ Conversation SessionManager::Converse(Session& s,
       c.reply.rows.insert(c.reply.rows.end(), r.rows.begin(), r.rows.end());
     }
   }
+  if (!s.pending_open.empty()) {
+    // Nothing was pushed (a replay of an empty reply): run them now.
+    const std::vector<Row> todo = std::move(s.pending_open);
+    s.pending_open.clear();
+    c.user.rows = RunRows(s, todo);
+    c.user.progress = ProgressOf(s);
+  } else if (defer && n_open > 0) {
+    // The opening rows came back first in the reply's rows: hand them to the
+    // user result, with the progress as it stood after them.
+    if (c.reply.rows.size() < n_open)
+      throw std::logic_error("the deferred opening rows were not run");
+    c.user.rows.assign(c.reply.rows.begin(),
+                       c.reply.rows.begin() + static_cast<std::ptrdiff_t>(n_open));
+    c.reply.rows.erase(c.reply.rows.begin(),
+                       c.reply.rows.begin() + static_cast<std::ptrdiff_t>(n_open));
+    Progress p;
+    for (const Row& r : c.user.rows)
+      if (r.flag && !p.stream_flagged) {
+        p.stream_flagged = true;
+        p.first_flag = FirstFlag{r.index, r.channel, r.start_char, r.end_char,
+                                 r.out.category};
+      }
+    p.response_rows = static_cast<int>(n_open);
+    c.user.progress = p;
+  }
   c.reply.progress = ProgressOf(s);
   c.ids = s.ids;
   return c;
@@ -421,10 +461,12 @@ Conversation SessionManager::Classify(std::span<const Message> messages,
   auto s = NewSession(include_reasoning);
   try {
     Conversation c = Converse(*s, messages, true);
-    reserved_ -= SessionBytes();
+    if (budget_kv_)
+      reserved_ -= SessionBytes();
     return c;
   } catch (...) {
-    reserved_ -= SessionBytes();
+    if (budget_kv_)
+      reserved_ -= SessionBytes();
     throw;
   }
 }

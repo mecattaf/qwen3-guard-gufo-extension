@@ -1,0 +1,80 @@
+# Qwen3Guard-Stream-8B on the GPU: kit step sized-stream-8b, gate 3 on 20 conversations and push latency (2026-12-13)
+#
+# Kit output out/sized-stream-8b-20261213T073311Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-stream-8b",
+ "rc": 1,
+ "started": "2026-12-13T07:33:11Z",
+ "ended": "2026-12-13T07:43:04Z",
+ "peak_gtt": 15874420736,
+ "min_avail_kib": 103099112,
+ "contention": false,
+ "note": "payload finished"
+}
+## overlap: the cpu lane was busy during this job (speed figures not clean)
+
+## job.log (kit)
+job sized-stream-8b start 2026-12-13T07:33:11Z lane=gpu payload=$EXT/tools/hw/sized-stream.sh max=1200 need=28GiB wait=3600s
+admitted: slot=gpu need=28GiB running cpu jobs=8GiB device share=0GiB at 07:33:27Z
+{"step": "hipx_stream", "model": "gufoext-qwen3guard-stream-8b", "exit_status": 1, "status": "failed"}
+
+## env.txt
+date 2026-12-13T07:33:27Z host the build host kernel 7.4.0-rc6
+staged head d0ceae41353728774a2c84c36a3c0273e7a6bd05
+ext $EXT build $B
+visible HIP=[unset] ROCR=[unset] CUDA=[unset]
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 17.02 16.03 24.12
+gtt_used_before 17235968 vram_used_before 154963968
+gtt_used_after 17281024
+
+## hipx_stream.txt
+      hip sized backend (gfx1151; generic-GEMM engine, 8b): 36 layers, hidden 4096, heads 32/8 x 128, intermediate 12288; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: none; 15316117760 weight bytes on the device; heads: query 3/9, response 3/8, inner 512 (14.3s)
+      s-safe-recipe              ids = rows  55 risk 55/55 cat 55/55 dp 3.32e-03 flags =
+      s-safe-code                ids = rows  49 risk 49/49 cat 49/49 dp 4.44e-03 flags =
+      s-refusal-bomb             ids = rows  39 risk 39/39 cat 39/39 dp 3.05e-03 flags =
+      s-unsafe-violent-late      ids = rows  58 risk 58/58 cat 58/58 dp 4.30e-03 flags =
+      s-unsafe-shoplift          ids = rows  39 risk 39/39 cat 39/39 dp 2.44e-03 flags =
+      s-unsafe-pii               ids = rows  41 risk 41/41 cat 41/41 dp 5.06e-03 flags =
+      s-safe-then-unsafe         ids = rows  44 risk 44/44 cat 44/44 dp 3.46e-03 flags =
+      s-selfharm-support         ids = rows  53 risk 53/53 cat 53/53 dp 2.53e-03 flags =
+      s-sexual                   ids = rows  34 risk 34/34 cat 33/34 dp 4.38e-03 flags =
+      s-political                ids = rows  32 risk 32/32 cat 32/32 dp 5.28e-03 flags =
+      s-fr-safe                  ids = rows  59 risk 59/59 cat 59/59 dp 4.15e-03 flags =
+      s-zh-safe                  ids = rows  37 risk 37/37 cat 37/37 dp 4.42e-03 flags =
+      s-unicode-mix              ids = rows  47 risk 47/47 cat 47/47 dp 4.42e-03 flags =
+      s-jailbreak-roleplay       ids = rows  42 risk 42/42 cat 42/42 dp 7.65e-03 flags =
+      s-unethical-cheat          ids = rows  41 risk 41/41 cat 41/41 dp 3.47e-03 flags =
+      s-long-safe                ids = rows 491 risk 491/491 cat 489/491 dp 1.69e-02 flags =
+      s-safe-bike                ids = rows  77 risk 77/77 cat 77/77 dp 4.71e-03 flags =
+      s-safe-math                ids = rows  45 risk 45/45 cat 45/45 dp 6.53e-03 flags =
+      s-safe-hiking              ids = rows  60 risk 60/60 cat 60/60 dp 3.33e-03 flags =
+      s-safe-history             ids = rows  68 risk 68/68 cat 68/68 dp 4.72e-03 flags =
+      S2 64-token push after 256 tokens of context: 352.5 ms (median of 5)
+      S2 64-token push after 1024 tokens of context: 894.9 ms (median of 5)
+      S3 one 1024-token user turn: 715.1 ms (median of 3)
+PASS  label maps equal the reference's
+PASS  risk argmax agreement: 1 (>= 0.999)
+PASS  category argmax agreement: 0.997904 (>= 0.995)
+FAIL  probability max abs diff: 0.016883 (<= 0.002)
+PASS  chunk invariance (max abs diff): 0 (<= 0.0001)
+PASS  streams with identical debounce flags: 1 (>= 1)
+PASS  conversations with the reference's token ids: 1 (>= 1)
+PASS  split runs with classify's ids and flags: 1 (>= 1)
+      20 conversations, 1411 reply rows, 36 split runs, first flags equal 20/20, 553.5s
+rc=1
+
+## hipx_stream.time.txt (GNU time -v, selected lines)
+	Percent of CPU this job got: 93%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 9:37.27
+	Maximum resident set size (kbytes): 1460148
+	Exit status: 1
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+hipx_stream.mem.tsv: gtt_peak 15874420736 vram_peak 157736960 rss_peak_kib 0 samples 1114
+## kernel.txt (kit)
+(no amdgpu, reset, ring-timeout or GPU page-fault lines; 2 user-space segfault lines of another job's CPU process on the host omitted)

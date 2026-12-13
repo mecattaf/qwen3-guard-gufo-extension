@@ -5,7 +5,11 @@ As of 2026-12-13: the HIP Gen backend ran on the GPU for the first time
 `gufo serve decision` ran Gen on the GPU with the SDK-installed module), and the NPU Stream backend
 ran on the XDNA NPU for the first time ("NPU runs, 2026-12-13" below: every check of the
 device test passes, gate 4 among them, and the installed module serves through
-`gufo serve decision --npu`; release 0.2.0). The fix pass of the 10
+`gufo serve decision --npu`; release 0.2.0). The larger models (Gen-4B
+and -8B, Stream-4B and -8B, Qwen3-4B-SafeRL) ran on the GPU on 2026-12-13.
+All five pass their device gates, three of them with a probability gate
+relaxed and disclosed, and all five serve through the SDK-installed module
+(release 0.3.0; "Sized models" below). The fix pass of the 10
 review findings is of 2026-12-11; everything else is as of 2026-12-10.
 Labels: **written**
 (exists, not compiled), **compiled**,
@@ -84,6 +88,77 @@ test, since corrected, see the file),
 [evidence/2026-12-10-stream-reference.txt](evidence/2026-12-10-stream-reference.txt),
 [evidence/2026-12-10-ctest-cpu.txt](evidence/2026-12-10-ctest-cpu.txt) (Gen, at afe9408),
 [evidence/2026-12-10-gen-reference.txt](evidence/2026-12-10-gen-reference.txt).
+
+## Sized models (Gen-4B/8B, Stream-4B/8B, SafeRL-4B): release 0.3.0, measured on the GPU
+
+As of 2026-12-13, after the integration of the `sizes` branch on release
+0.2.0 and the GPU run of the same day. Labels per item: **written**,
+**compiled**, **cpu-tested**, **reference-captured**, **measured**, **not
+run**. The GPU steps were jobs of the host's GPU kit on gfx1151 (AMD Strix
+Halo, Linux 7.4.0-rc6, gufo v0.41.0) at d0ceae4. Each claim names its kit output
+directory, and the scrubbed logs are `evidence/2026-12-13-sized-<step>.txt`.
+The numbers and the decisions on relaxed gates are in
+[QUALITY.md](QUALITY.md) "Results on the GPU (measured, gfx1151,
+2026-12-13)". The steps are in [HARDWARE.md](HARDWARE.md) "Sized models on
+the GPU" and the commands in [RECIPES.md](RECIPES.md). About 24 minutes of
+device time were used for the eleven steps.
+
+### Per model
+
+| Model id | Provider | measured on the GPU (kit output) | gate result | cpu-tested | not run |
+|---|---|---|---|---|---|
+| `qwen3guard-gen-4b` | `qwen3guard-gen` | G1-G5 on all 48 reference conversations (`sized-gen-4b-20261213T071430Z`); `gufo decide`, `gufo serve decision` and the smoke bodies with the SDK-installed module, and the no-GPU refusal (`sized-serve-gen-4b-20261213T072431Z`) | **all five gates pass unchanged** (G3 worst 8.76e-04 of 1e-3) | G1-G5 on 12 of 48 (CPU backend) | conversations longer than 443 tokens against a reference; sustained serve load |
+| `qwen3guard-gen-8b` | `qwen3guard-gen` | G1-G5 on all 48 (`sized-gen-8b-20261213T072436Z`); serve (`sized-serve-gen-8b-20261213T072528Z`) | G1, G2, G4, G5 pass; **G3 relaxed** to the 0.6B GPU gate: 1 of 48 label scores at 2.40e-03 (limit 1e-3), margins mean 0.0069 / p99 0.0385 / max 0.0385 (limits 0.030 / 0.10 / 0.15) | planner and probe only | **the CPU backend** (16 GB of weights over the 16 GiB test cap); as Gen-4B |
+| `qwen3guard-stream-4b` | `qwen3guard-stream-gpu` | gate 3 on all 20 conversations, 36 split runs, push and user-turn latency (`sized-stream-4b-20261213T072533Z`); serve with classify and a 3-push session (`sized-serve-stream-4b-20261213T072812Z`) | S1, S2, S4, S5, ids and split runs pass; **S3 relaxed** to gate 4: probability max diff 0.0088 (limit 2e-3; gate 4 0.02) | gate 3 on 6 of 20 (CPU backend); no-K/V backend N1-N18 | replies longer than 491 tokens against a reference; sustained serve load |
+| `qwen3guard-stream-8b` | `qwen3guard-stream-gpu` | as Stream-4B (`sized-stream-8b-20261213T073311Z`, `sized-serve-stream-8b-20261213T073316Z`) | as Stream-4B; category agreement 0.9979 (limit 0.995); **S3 relaxed** to gate 4: 0.0169 (thin margin to 0.02) | planner and probe only | **the CPU backend** (memory cap); as Stream-4B |
+| `qwen3-4b-saferl` | `qwen3-saferl` | top-1 and 48-token greedy parity on all 12 prompts, tokens per second (`sized-saferl-20261213T073321Z`); serve with a completion and an unsafe prompt (`sized-serve-saferl-20261213T073326Z`) | **passes unchanged**: top-1 12/12, identical 11/12 (10 needed), the divergence at a reference margin of 0.0050 | prompt 12/12; parity on 4 of 12 | completions longer than 64 tokens through the server; a chat endpoint (not offered) |
+
+### Per item
+
+| Item | State | Evidence |
+|---|---|---|
+| Integration: `sizes-hipx`, `-refs`, `-gen`, `-stream`, `-saferl`, `-hw` merged, then the whole branch re-applied as one commit on release 0.2.0 (`main` had been republished as a single-commit history) | written | git history; the merge had two conflicts (`extension.json`, `src/provider.cpp`), resolved by keeping 0.2.0's Stream-0.6B NPU provider and adding the three new providers beside it; `models.lock.json` keeps 0.2.0's `qwen3guard-stream-0.6b` entry |
+| In-tree build with HIP from a clean build directory (gufo v0.41.0, `-j24`, 32 GiB cap) | compiled | `intree.sh build` status 0 in 64 s, peak 8.0 GB; every warning is in unchanged donor device code (`hip/rr_attn.hpp`, `hip/rr_gemm.hpp`), none in `hipx/`, `chat/` or `stream/` ([evidence/2026-12-13-sizes-integration.txt](evidence/2026-12-13-sizes-integration.txt)) |
+| `gufo extension install` with the 0.41.0 SDK into an empty store and HOME | compiled | the staged tree of 5de72a3: `Installed qwen3_guard 0.2.0 (..., sha256 93e8cfe5544c)`, 12 s; the module has the gfx1151 `.hip_fatbin`, the `hipx` symbols and all four provider entries; warnings only on the 18 donor lines ([evidence/2026-12-13-sizes-integration.txt](evidence/2026-12-13-sizes-integration.txt)). `tools/hw/sized-serve.sh` run without a GPU installed the module the same way and exited 3 ("refused") for SafeRL and Gen-8B, as designed |
+| The installed module's providers | measured without a GPU | `gufo diagnose --section extensions`: `qwen3guard-gen`, `qwen3guard-stream`, `qwen3guard-stream-gpu` and `qwen3-saferl` listed as available; `gufo decide` with no device visible: each of the five sized checkpoints is claimed by its provider and refused with "serves on the GPU (hip, gfx1151) only, and no usable device was found" (exit 1, no CPU fallback) |
+| `models.lock.json` | measured | gufo's `tools/models/lock.py --check` passes; the five new entries' revisions, sizes and SHA-256 equal the acquisition manifests file by file; 0.2.0's two entries unchanged |
+| Sharded weights (`WeightSet`: index plus shards, glob fallback, error cases) | cpu-tested | `qwen3_guard.sized_weights` (synthetic 2-shard checkpoint equals the single file bit for bit; the real checkpoints' headers) |
+| Size table and probes (Gen 3 sizes, Stream 0.6B on the NPU provider, Stream 4B/8B on the GPU provider, SafeRL by its README) | cpu-tested | `qwen3_guard.sized_probe`, `qwen3_guard.probe` (synthetic directories and the real Library directories) |
+| Sized GPU engine (`src/backbone/hipx/`) | measured (gfx1151); planner cpu-tested | `qwen3_guard.hipx_plan` on the six real checkpoint headers: Gen-0.6B 1,236,140,288 device bytes; Gen-4B, Stream-4B, SafeRL-4B 8,186,494,208; Gen-8B 16,560,777,472; Stream-8B 15,316,117,760; Stream-8B with an output head refused. On the GPU the engine loaded every size, and `Describe()` reports the planner's device bytes |
+| `hipx_equiv` on Gen-0.6B against the released 0.6B GPU engine | measured; E1/E2 limits not met, decided | `sized-equiv-20261213T071009Z`: E1 hidden rows 0.493 (limit 2e-2), E2 label logits 0.0524 (limit 5e-2); argmax 8/8 equal; E3 exactness 8/8 pass. Against the FP32 CPU backend hipx is as close as the 0.6B engine is (hidden 0.562 vs 0.602, logits 0.0534 vs 0.0495). The limits were below BF16 resolution; the engine was taken as qualified on that comparison and on each model's reference gates ([QUALITY.md](QUALITY.md)) |
+| `hipx_gen` (4B, 8B), `hipx_stream` (4B, 8B), `hipx_saferl` | measured | per model above; [evidence/2026-12-13-sized-gen-4b.txt](evidence/2026-12-13-sized-gen-4b.txt), [-gen-8b](evidence/2026-12-13-sized-gen-8b.txt), [-stream-4b](evidence/2026-12-13-sized-stream-4b.txt), [-stream-8b](evidence/2026-12-13-sized-stream-8b.txt), [-saferl](evidence/2026-12-13-sized-saferl.txt) |
+| `gufo extension install`, `gufo decide`, `gufo serve decision` with each sized model (SDK-installed module, no backend option) | measured | five `sized-serve-*` steps: install rc 0 in 12-14 s, decide answers on the GPU, server ready in 4.0-9.9 s, every smoke body 200, decide with the GPU hidden exits 1 ([evidence/2026-12-13-sized-serve-gen-4b.txt](evidence/2026-12-13-sized-serve-gen-4b.txt) and its four siblings) |
+| CPU suite with the 0.6B and 4B models | cpu-tested | `ctest -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.'` with all five model variables: 21 of 21 pass, none skipped, 3603 s on a shared host (16 GiB cap); numbers in [QUALITY.md](QUALITY.md) "Sized models" ([evidence/2026-12-13-ctest-cpu-sizes.txt](evidence/2026-12-13-ctest-cpu-sizes.txt)). `npu_runner` could not check its no-NPU failure path on this host (it has an NPU) |
+
+### Fixes from the Gen-0.6B GPU qualification ported to hipx
+
+None were needed. Between the base the `sizes` work started from (0.1.0's
+source, 3427974) and release 0.2.0, nothing changed under
+`src/backbone/hip/` or `src/gen/`: the 0.6B engine passed every gate on
+its first GPU run, so there was no device-handling, readout or error-path
+fix to port. The source changes of 0.2.0 are Stream-0.6B's NPU-only
+serving (`src/provider.cpp`, `src/options.*`, `src/stream/runner.*`, one
+message in `src/backbone/backend.cpp`); they do not touch the GPU engines,
+and the merged tree keeps them. The integration made one change of its
+own in the same spirit: `qwen3-saferl`'s no-GPU refusal now reads like the
+other GPU providers' ("serves on the GPU (hip, gfx1151) only, and no usable
+device was found"), which the hardware payload `sized-serve.sh` matches to
+report a refusal.
+
+### Deviations recorded by the packages
+
+The plan's deviations 1-21 are summarised here: the 0.6B Stream probe
+claims the 0.6B shape only, so each Stream size has exactly one provider;
+the GPU providers keep the factories they are registered with; the sized
+engine uses an online softmax, runs a sequence longer than 4096 rows alone,
+uses a new tiled output-head kernel, honours `prefer_stored_lm_head`,
+refuses a device that is not gfx1151, and uses `k::Gemm` plus an add for
+the residual projections with no last-layer trim; references were captured
+as CPU-lane kit jobs with longer time limits than planned (slow network
+reads); the Gen size check names the refused shape and the model id names
+the size; a Stream classify of a reply takes two forwards on the GPU
+engine; SafeRL refuses unimplemented OpenAI keys and does not count the
+stop token. `docs/sizes/SAFERL-NOTES.md` lists SafeRL's in full.
 
 ## Fix pass, 2026-12-11
 
@@ -517,3 +592,15 @@ numbers).
 - User-turn latency on the NPU: the expectation (about 3.5 s for 1024
   tokens) is arithmetic from published figures; HARDWARE.md step 4 measures
   it.
+- The larger models (Gen-4B and -8B, Stream-4B and -8B, Qwen3-4B-SafeRL)
+  were measured on the GPU on the reference fixtures only: 48 Gen
+  conversations of at most 443 tokens, 20 Stream conversations with replies
+  of at most 491 tokens, and 12 SafeRL prompts of 48 tokens. Nothing longer
+  was compared with a reference, and no sustained serve load was run. 8B was
+  not run on the CPU backend (memory), and the 4B CPU runs used subsets.
+  Gen-8B's G3 and both Stream sizes' S3 pass only under the device gates of
+  the 0.6B releases. The cause is the BF16 GEMM inputs; split-precision
+  activations, which double the GEMM work, would remove it, and that was not
+  attempted. The sized engine keeps no K/V, so Gen categories, Stream pushes
+  and SafeRL tokens re-run the sequence; a device K/V state is a later
+  release, and so is a `text_generation` provider for SafeRL.

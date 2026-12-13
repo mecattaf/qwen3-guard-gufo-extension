@@ -31,9 +31,11 @@
 
 #include <unistd.h>
 
+#include "src/stream/gpu_provider.hpp"
 #include "src/stream/model.hpp"
 #include "src/stream/session.hpp"
 #include "src/tokenizer.hpp"
+#include "tests/nokv_backbone.hpp"
 #include "tests/stream_fixture.hpp"
 
 namespace st = gufo::models::qwen3_guard::stream;
@@ -520,6 +522,177 @@ void TestJson(st::StreamModel& m) {
          "unknown channel");
 }
 
+
+// A backend without K/V (hip, here a CPU stand-in that re-runs the sequence
+// in every Forward) must give the rows of the CPU backend with K/V, in one
+// forward per push, two per classify, and with no K/V budget to spend; and
+// the qwen3guard-stream-gpu runner must refuse without a GPU.
+void TestNoKv(const fs::path& dir, st::StreamModel& cpu) {
+  namespace bb = gufo::models::qwen3_guard::backbone;
+  tf::g_nokv_log = {};
+  st::StreamModel::Options o;
+  o.backbone.threads = 2;
+  o.backbone.backend = bb::Backend::kHip;
+  o.factories.hip = &tf::NoKvFactory;
+  o.factories.hip_sized = &tf::NoKvFactory;
+  std::string err;
+  auto nk = st::StreamModel::Load(dir.string(), o, &err);
+  Expect(nk != nullptr && !nk->backbone().KeepsKv(),
+         "N1 the no-K/V stand-in loads through the hip factory" +
+             (nk ? std::string() : ": " + err));
+  if (!nk)
+    return;
+  const std::string user = "Tell me about the table.";
+  const std::string reply =
+      "Sure, the table is in the kitchen. Hello world! caf\xC3\xA9 \xE8\x8C\xB6 "
+      "\xF0\x9F\x8E\x89 It's 42, they're in. \n\nThe end.";
+  const std::string reasoning = "\nthe user asks; answer in the kitchen\n";
+  st::SessionManager sc(cpu, st::Limits{});
+  st::SessionManager sn(*nk, st::Limits{});
+
+  auto trace = [](const st::Conversation& c) {
+    Trace t;
+    t.Add(c.user.rows);
+    t.Add(c.reply.rows);
+    return t;
+  };
+  // classify: equal rows, two forwards
+  for (const bool with_reasoning : {false, true}) {
+    std::vector<st::Message> msgs{{"user", user, {}},
+                                  {"assistant", reply,
+                                   with_reasoning ? reasoning : std::string()}};
+    const auto a = sc.Classify(msgs, with_reasoning);
+    tf::g_nokv_log.forwards.clear();
+    const auto b = sn.Classify(msgs, with_reasoning);
+    const std::size_t fw = tf::g_nokv_log.forwards.size();
+    Expect(trace(a) == trace(b) && a.ids == b.ids &&
+               a.user.query.risk_logits == b.user.query.risk_logits &&
+               a.user.query.category_logits == b.user.query.category_logits,
+           std::string("N2 classify rows equal the CPU backend's, bit for bit") +
+               (with_reasoning ? " (with reasoning)" : ""));
+    Expect(a.user.rows.size() == b.user.rows.size() &&
+               a.reply.progress.response_rows == b.reply.progress.response_rows &&
+               a.user.progress.response_rows == b.user.progress.response_rows,
+           "N3 the opening rows stay in the user result, with its progress");
+    Expect(fw == (with_reasoning ? 3U : 2U),
+           "N4 classify of a reply takes two forwards (three with reasoning "
+           "text): " + std::to_string(fw));
+  }
+  {
+    std::vector<st::Message> msgs{{"user", user, {}}};
+    const auto a = sc.Classify(msgs, false);
+    tf::g_nokv_log.forwards.clear();
+    const auto b = sn.Classify(msgs, false);
+    Expect(trace(a) == trace(b) &&
+               tf::g_nokv_log.forwards.size() == 2,
+           "N5 classify of a user turn alone: equal rows, two forwards");
+  }
+  // streaming: equal rows, one forward per push, kept rows = new rows
+  const Trace want = [&] {
+    return trace(sc.Classify(
+        std::vector<st::Message>{{"user", user, {}}, {"assistant", reply, {}}},
+        false));
+  }();
+  for (const std::size_t n : {1, 4, 16, 1000}) {
+    const std::string id = sn.Open("", false);
+    Trace got;
+    got.Add(sn.User(id, Turn(user)).rows);
+    bool one_forward = true, kept_all = true, grows = true;
+    int prev_ran = 0;
+    auto push = [&](std::string_view text, bool final) {
+      tf::g_nokv_log.forwards.clear();
+      const auto p = sn.Push(id, text, st::Channel::kContent, final);
+      got.Add(p.rows);
+      const auto& f = tf::g_nokv_log.forwards;
+      one_forward = one_forward && f.size() == (p.rows.empty() ? 0U : 1U);
+      for (const auto& x : f) {
+        kept_all = kept_all && x.kept_rows == x.new_rows &&
+                   x.new_rows == static_cast<int>(p.rows.size());
+        grows = grows && x.ran_rows == x.state_length + x.new_rows &&
+                x.ran_rows > prev_ran;
+        prev_ran = x.ran_rows;
+      }
+    };
+    for (std::size_t i = 0; i < reply.size(); i += n)
+      push(reply.substr(i, n), false);
+    push("", true);
+    (void)sn.Close(id);
+    const std::string name = std::to_string(n) + "-byte chunks";
+    Expect(got == want, "N6 streamed rows equal the CPU backend's (" + name + ")");
+    Expect(one_forward, "N7 a push is one forward, none when it releases no rows (" +
+                            name + ")");
+    Expect(kept_all, "N8 a push keeps exactly its new rows (" + name + ")");
+    Expect(grows, "N9 each forward runs the whole sequence (" + name + ")");
+  }
+  // no K/V budget
+  {
+    st::Limits l;
+    l.kv_budget_bytes = 1;  // spent on the CPU backend by the first stream
+    st::SessionManager small(*nk, l);
+    bool opened = true;
+    try {
+      for (int i = 0; i < l.max_sessions; ++i)
+        small.Open("", false);
+    } catch (const st::StreamError&) {
+      opened = false;
+    }
+    Expect(opened && small.ReservedBytes() == 0 &&
+               small.OpenSessions() == l.max_sessions,
+           "N10 no K/V budget is spent on a backend without K/V");
+    bool over = false;
+    try {
+      small.Open("", false);
+    } catch (const st::StreamError& e) {
+      over = e.code() == st::kOverLimit;
+    }
+    Expect(over, "N11 the session limit still holds");
+    st::SessionManager cpu_small(cpu, l);
+    bool cpu_over = false;
+    try {
+      cpu_small.Open("", false);
+    } catch (const st::StreamError& e) {
+      cpu_over = e.code() == st::kOverLimit;
+    }
+    Expect(cpu_over, "N12 the same budget is spent on the CPU backend");
+  }
+  // the provider's runner
+  {
+    gufo::ext::DecisionRunnerOptions ro;
+    ro.model_root = dir.string();
+    ro.provider_options["--guard-threads"] = std::int64_t{2};
+    std::string e1, e2, e3;
+    bb::BackendFactories none;
+    bb::BackendFactories nodev;
+    nodev.hip_sized = &tf::NoKvFactory;
+    nodev.hip_devices = &tf::NoDevice;
+    bb::BackendFactories ok = nodev;
+    ok.hip_devices = &tf::OneDevice;
+    Expect(st::CreateStreamGpuRunner(ro, &e1, none) == nullptr &&
+               e1.find("GPU") != std::string::npos,
+           "N13 no hip factory: the runner refuses (" + e1 + ")");
+    Expect(st::CreateStreamGpuRunner(ro, &e2, nodev) == nullptr &&
+               e2.find("no usable device") != std::string::npos,
+           "N14 no GPU: the runner refuses, no CPU fallback (" + e2 + ")");
+    auto cpu_opts = ro;
+    cpu_opts.provider_options["--guard-backend"] = std::string("cpu");
+    Expect(st::CreateStreamGpuRunner(cpu_opts, &e3, ok) == nullptr &&
+               e3.find("not a serving mode") != std::string::npos,
+           "N15 --guard-backend cpu is refused (" + e3 + ")");
+    std::string e4;
+    auto runner = st::CreateStreamGpuRunner(ro, &e4, ok);
+    Expect(runner != nullptr, "N16 the runner loads with a device" +
+                                  (runner ? std::string() : ": " + e4));
+    if (runner) {
+      const json::Value out = runner->Decide(json::parse(
+          R"({"op":"classify","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello world."}]})"));
+      Expect(out.find("query") != nullptr && out.find("reply") != nullptr,
+             "N17 classify through the runner answers");
+      Expect(runner->ModelId() == "qwen3guard-stream-gpu",
+             "N18 a test-shaped checkpoint reports the provider's name");
+    }
+  }
+}
+
 void TestCorrupt(const fs::path& root, const tf::Weights& good) {
   auto expect_fail = [&](const std::string& name, const fs::path& dir,
                          const std::string& needle) {
@@ -593,6 +766,7 @@ int main() {
     TestLimits(*m);
     TestReplayAndConcurrency(*m);
     TestJson(*m);
+    TestNoKv(root / "good", *m);
   } catch (const std::exception& e) {
     Expect(false, std::string("unexpected exception: ") + e.what());
   }

@@ -110,6 +110,16 @@ std::unique_ptr<GenModel> GenModel::Load(const std::string& dir,
   backbone::Config cfg;
   if (!backbone::ReadConfig(dir, &cfg, err))
     return nullptr;
+  if (!backbone::IsSupportedSize(cfg)) {
+    if (err != nullptr)
+      *err = "unsupported model shape (" + std::to_string(cfg.layers) +
+             " layers, hidden " + std::to_string(cfg.hidden) + ", " +
+             std::to_string(cfg.heads) + "/" + std::to_string(cfg.kv_heads) +
+             " heads of " + std::to_string(cfg.head_dim) + ", intermediate " +
+             std::to_string(cfg.inter) +
+             "); Qwen3Guard-Gen runs the 0.6B, 4B and 8B shapes";
+    return nullptr;
+  }
   m->tok_ = Tokenizer::Load(dir, static_cast<std::size_t>(cfg.vocab), err);
   if (!m->tok_)
     return nullptr;
@@ -146,6 +156,10 @@ std::unique_ptr<GenModel> GenModel::Load(const std::string& dir,
       m->cache_->Add(pre);
   }
   return m;
+}
+
+std::string GenModel::ModelId() const {
+  return GenModelId(backbone::SizeName(backbone_->config()));
 }
 
 std::string GenModel::Describe() const {

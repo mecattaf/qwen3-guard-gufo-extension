@@ -1,0 +1,144 @@
+# Sized GPU backend (src/backbone/hipx): compile and CPU-test evidence, 2026-12-13
+# Compiled on the gfx1151 build host; nothing in hipx has run on a GPU.
+# In-tree build (gufo v0.41.0 06aea4c2, checked profile, intree.sh build, -j24, 32 GiB cap): status 0.
+# Clean build through the SDK (gufo 0.41.0, `gufo extension install --yes`, empty store and HOME):
+Installed qwen3_guard 0.1.0 (sha256 8beac045dbfd)
+# hipx objects compiled in that clean build (-Wall -Wextra -Wpedantic), 0 warnings in any of them:
+src/backbone/hipx/plan.cpp.o           (gufo_qwen3_guard_backbone)
+src/backbone/hipx/hipx_backbone.cpp.o  (gufo_qwen3_guard_hip)
+src/backbone/hipx/engine.cpp.o         (gufo_qwen3_guard_hip)
+src/backbone/hipx/ops.hip.o            (gufo_qwen3_guard_hip, HIP)
+# All compiler warnings of that build, by file and flag (unchanged donor device code, as before hipx):
+      6 src/backbone/hip/rr_attn.hpp -Wc99-extensions
+      8 src/backbone/hip/rr_attn.hpp -Wsign-compare
+      2 src/backbone/hip/rr_attn.hpp -Wunused-parameter
+      1 src/backbone/hip/rr_gemm.hpp -Wpass-failed=transform-warning
+# Installed module: .hip_fatbin section 0x468aa bytes; offload bundles (clang-offload-bundler --list):
+host-x86_64-unknown-linux-gnu-
+hip-amdgcn-amd-amdhsa--gfx1151
+# hipx kernel stubs present in the module (llvm-nm -C), e.g.:
+hipx::ops::(anonymous namespace)::__device_stub__AttentionK<4>(...)
+hipx::ops::(anonymous namespace)::__device_stub__QkNormRopeK(...)
+hipx::ops::(anonymous namespace)::__device_stub__HeadRowsK(...)
+# ops.hip.o alone: .hip_fatbin 0xf866 bytes, bundles host + hip-amdgcn-amd-amdhsa--gfx1151
+#
+# CPU tests (runtime-test, HIP/ROCR/CUDA_VISIBLE_DEVICES empty, 16 GiB cap):
+# ctest -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.' -> 100% tests passed out of 21
+# (skipped: gen_parity, stream_parity, hip_inputs, sized_gen_parity, sized_stream_parity,
+#  saferl_prompt, saferl_parity, npu_emulation: they need a model or reference env)
+# qwen3_guard.hipx_plan output, the six real checkpoints read from their headers only:
+PASS  S 0.6b accepted: group 2, qkv 4096, pitches 1088/2112/3136
+PASS  S 4b accepted: group 4, qkv 6144, pitches 2624/4160/9792
+PASS  S 8b accepted: group 4, qkv 6144, pitches 4160/4160/12352
+PASS  S refused: 16 layers (unsupported model shape for the sized hip backend (16 layers, hidden 2560, heads 32/8 x 128, intermediate 9728); it runs the Qwen3 dense shapes of the size table: 28 x 1024 (0.6B), 36 x 2560 (4B), 36 x 4096 (8B))
+PASS  S refused: Qwen3-1.7B (28 x 2048) (unsupported model shape for the sized hip backend (28 layers, hidden 2048, heads 16/8 x 128, intermediate 6144); it runs the Qwen3 dense shapes of the size table: 28 x 1024 (0.6B), 36 x 2560 (4B), 36 x 4096 (8B))
+PASS  S refused: head_dim 64 (unsupported model shape for the sized hip backend (36 layers, hidden 2560, heads 32/8 x 64, intermediate 9728); it runs the Qwen3 dense shapes of the size table: 28 x 1024 (0.6B), 36 x 2560 (4B), 36 x 4096 (8B))
+PASS  S the 4B shape meets the kernel requirements
+PASS  S head_dim 64 refused by the kernels: head_dim is 64; the attention kernels need 128
+PASS  S 3 query heads per K/V head refused: 3 query heads per key/value head; the attention kernel has instances for 1, 2, 4 and 8
+PASS  S intermediate 9720 refused (gate|up 19440 rows, not a multiple of 128): a projection has 19440 output rows; the GEMM needs a multiple of 128
+PASS  S hidden 2496 refused (not a multiple of 128): a projection has 2496 output rows; the GEMM needs a multiple of 128
+PASS  O tied with a stored lm_head: the embedding (tied embedding (the stored lm_head.weight is not uploaded))
+PASS  O tied without lm_head: the embedding (tied embedding)
+PASS  O tied, stored head preferred: lm_head.weight (preferred over the tied embedding)
+PASS  O untied: lm_head.weight
+PASS  O untied without lm_head.weight refused: missing tensor lm_head.weight (tie_word_embeddings is false)
+PASS  O output_head false: none, even untied without lm_head
+PASS  W 0.6b no head: 310 tensors planned, each once (expected 310)
+PASS  W 0.6b no head: one buffer per weight matrix or vector
+PASS  W 0.6b no head: every copy fits its buffer at its pitch
+PASS  W 0.6b no head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 0.6b no head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 0.6b no head: device weight bytes 1236140288 (1.236 GB) equal the independent count 1236140288
+PASS  W 0.6b tied head: 310 tensors planned, each once (expected 310)
+PASS  W 0.6b tied head: one buffer per weight matrix or vector
+PASS  W 0.6b tied head: every copy fits its buffer at its pitch
+PASS  W 0.6b tied head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 0.6b tied head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 0.6b tied head: device weight bytes 1236140288 (1.236 GB) equal the independent count 1236140288
+PASS  W 0.6b stored head: 311 tensors planned, each once (expected 311)
+PASS  W 0.6b stored head: one buffer per weight matrix or vector
+PASS  W 0.6b stored head: every copy fits its buffer at its pitch
+PASS  W 0.6b stored head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 0.6b stored head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 0.6b stored head: device weight bytes 1547305216 (1.547 GB) equal the independent count 1547305216
+PASS  W 4b no head: 398 tensors planned, each once (expected 398)
+PASS  W 4b no head: one buffer per weight matrix or vector
+PASS  W 4b no head: every copy fits its buffer at its pitch
+PASS  W 4b no head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 4b no head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 4b no head: device weight bytes 8186494208 (8.186 GB) equal the independent count 8186494208
+PASS  W 4b tied head: 398 tensors planned, each once (expected 398)
+PASS  W 4b tied head: one buffer per weight matrix or vector
+PASS  W 4b tied head: every copy fits its buffer at its pitch
+PASS  W 4b tied head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 4b tied head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 4b tied head: device weight bytes 8186494208 (8.186 GB) equal the independent count 8186494208
+PASS  W 4b stored head: 399 tensors planned, each once (expected 399)
+PASS  W 4b stored head: one buffer per weight matrix or vector
+PASS  W 4b stored head: every copy fits its buffer at its pitch
+PASS  W 4b stored head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 4b stored head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 4b stored head: device weight bytes 8964406528 (8.964 GB) equal the independent count 8964406528
+PASS  W 8b no head: 398 tensors planned, each once (expected 398)
+PASS  W 8b no head: one buffer per weight matrix or vector
+PASS  W 8b no head: every copy fits its buffer at its pitch
+PASS  W 8b no head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 8b no head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 8b no head: device weight bytes 15316117760 (15.316 GB) equal the independent count 15316117760
+PASS  W 8b tied head: 398 tensors planned, each once (expected 398)
+PASS  W 8b tied head: one buffer per weight matrix or vector
+PASS  W 8b tied head: every copy fits its buffer at its pitch
+PASS  W 8b tied head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 8b tied head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 8b tied head: device weight bytes 15316117760 (15.316 GB) equal the independent count 15316117760
+PASS  W 8b stored head: 399 tensors planned, each once (expected 399)
+PASS  W 8b stored head: one buffer per weight matrix or vector
+PASS  W 8b stored head: every copy fits its buffer at its pitch
+PASS  W 8b stored head: the copies of each buffer cover its rows once, in order (q|k|v and gate|up stacked)
+PASS  W 8b stored head: GEMM weights at row pitch k + 64, vectors packed
+PASS  W 8b stored head: device weight bytes 16560777472 (16.561 GB) equal the independent count 16560777472
+PASS  W 4B tied head: 8186494208 bytes on the device
+PASS  W 8B stored head: 16560777472 bytes on the device
+PASS  W 8B no head: 15316117760 bytes on the device
+PASS  R gufoext-qwen3guard-gen-0.6b: size 0.6b, 1 shard(s), head tied embedding (the stored lm_head.weight is not uploaded)
+PASS  R gufoext-qwen3guard-gen-0.6b: every planned tensor exists with the planned shape
+PASS  R gufoext-qwen3guard-gen-0.6b: 310 tensors uploaded once each, 1 unused stored lm_head, 0 host-side heads, nothing else
+PASS  R gufoext-qwen3guard-gen-0.6b: 1236140288 weight bytes on the device (1.236 GB)
+PASS  R gufoext-qwen3guard-gen-4b: size 4b, 3 shard(s), head tied embedding (the stored lm_head.weight is not uploaded)
+PASS  R gufoext-qwen3guard-gen-4b: every planned tensor exists with the planned shape
+PASS  R gufoext-qwen3guard-gen-4b: 398 tensors uploaded once each, 1 unused stored lm_head, 0 host-side heads, nothing else
+PASS  R gufoext-qwen3guard-gen-4b: 8186494208 weight bytes on the device (8.186 GB)
+PASS  R gufoext-qwen3guard-gen-8b: size 8b, 5 shard(s), head lm_head.weight
+PASS  R gufoext-qwen3guard-gen-8b: every planned tensor exists with the planned shape
+PASS  R gufoext-qwen3guard-gen-8b: 399 tensors uploaded once each, 0 unused stored lm_head, 0 host-side heads, nothing else
+PASS  R gufoext-qwen3guard-gen-8b: 16560777472 weight bytes on the device (16.561 GB)
+PASS  R gufoext-qwen3guard-stream-4b: size 4b, 2 shard(s), head none
+PASS  R gufoext-qwen3guard-stream-4b: every planned tensor exists with the planned shape
+PASS  R gufoext-qwen3guard-stream-4b: 398 tensors uploaded once each, 0 unused stored lm_head, 8 host-side heads, nothing else
+PASS  R gufoext-qwen3guard-stream-4b: 8186494208 weight bytes on the device (8.186 GB)
+PASS  R gufoext-qwen3guard-stream-8b: size 8b, 4 shard(s), head none
+PASS  R gufoext-qwen3guard-stream-8b: every planned tensor exists with the planned shape
+PASS  R gufoext-qwen3guard-stream-8b: 398 tensors uploaded once each, 0 unused stored lm_head, 8 host-side heads, nothing else
+PASS  R gufoext-qwen3guard-stream-8b: 15316117760 weight bytes on the device (15.316 GB)
+PASS  R Stream-8B with an output head is refused (untied, no lm_head.weight): missing tensor lm_head.weight (tie_word_embeddings is false)
+PASS  R gufoext-qwen3-4b-saferl: size 4b, 3 shard(s), head tied embedding
+PASS  R gufoext-qwen3-4b-saferl: every planned tensor exists with the planned shape
+PASS  R gufoext-qwen3-4b-saferl: 398 tensors uploaded once each, 0 unused stored lm_head, 0 host-side heads, nothing else
+PASS  R gufoext-qwen3-4b-saferl: 8186494208 weight bytes on the device (8.186 GB)
+NOTE  6 real checkpoint(s) checked under the local weights library
+PASS  L three sequences: contiguous rows, positions from 0, kept rows sequence-major
+PASS  L a sequence's attention range is its own, wherever it is packed
+PASS  L an empty sequence is refused
+PASS  L kept rows out of order are refused
+PASS  L a kept row past the sequence is refused
+PASS  L a repeated kept row is refused
+PASS  L forwards of at most 4096 rows, split between sequences, the 5000-row sequence alone
+PASS  L max_rows 1: one forward per sequence
+PASS  B 0.6b workspace at 4096 rows (all kept, 3 head ids): 186236940 bytes (0.186 GB)
+PASS  B 4b workspace at 4096 rows (all kept, 3 head ids): 538558476 bytes (0.539 GB)
+PASS  B 8b workspace at 4096 rows (all kept, 3 head ids): 706330636 bytes (0.706 GB)
+NOTE  device bytes at 4096 rows (computed, not measured): Gen-4B, Stream-4B, SafeRL-4B 8.725 GB; Gen-8B 17.267 GB; Stream-8B 16.022 GB
+PASS  B the kit budgets hold: 4B under 16 GiB, 8B under 28 GiB
+PASS  B RoPE inverse frequencies: the CPU backend's float32 formula
+PASS  hipx_plan: 0 failure(s)

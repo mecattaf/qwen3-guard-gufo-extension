@@ -3,6 +3,12 @@
 
     python3 -I tools/reference/stream_reference.py --model DIR \
         --eval tests/fixtures/eval --out OUT_DIR [--limit N] [--threads 8]
+        [--ids-file tests/fixtures/sizes/stream-ids.txt] [--revision SHA]
+
+--ids-file restricts the run to the listed stream.jsonl ids, in that order.
+Single-file and sharded checkpoints (model.safetensors.index.json) are both
+read. The 0.6B, 4B and 8B repos ship byte-identical code files (same pinned
+SHA-256); --revision records the model revision the weights come from.
 
 Runs the model card's streaming loop, unchanged, on every conversation of
 tests/fixtures/eval/stream.jsonl: apply_chat_template (add_generation_prompt
@@ -113,6 +119,8 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--skip-weight-hash", action="store_true")
+    ap.add_argument("--ids-file", default="")
+    ap.add_argument("--revision", default="")
     a = ap.parse_args()
 
     for name, want in PINNED.items():
@@ -147,10 +155,19 @@ def main():
     shutil.rmtree(pkg_root)
 
     from safetensors import safe_open
-    with safe_open(os.path.join(a.model, "model.safetensors"), "pt") as st:
-        keys = sorted(st.keys())
-        head_shapes = {k: list(st.get_slice(k).get_shape()) for k in keys
-                       if not k.startswith("model.")}
+    index_path = os.path.join(a.model, "model.safetensors.index.json")
+    if os.path.exists(index_path):
+        with open(index_path, encoding="utf-8") as f:
+            wmap = json.load(f)["weight_map"]
+        weight_names = ["model.safetensors.index.json"] + sorted(set(wmap.values()))
+    else:
+        wmap = None
+        weight_names = ["model.safetensors"]
+    head_shapes = {}
+    for shard in (weight_names[1:] if wmap else weight_names):
+        with safe_open(os.path.join(a.model, shard), "pt") as st:
+            head_shapes.update({k: list(st.get_slice(k).get_shape()) for k in sorted(st.keys())
+                                if not k.startswith("model.")})
     print("head tensors:", json.dumps(head_shapes), flush=True)
 
     specials = [IM_START, IM_END, "<think>", "</think>"]
@@ -173,20 +190,29 @@ def main():
     model.forward = recording_forward
 
     rows = read_jsonl(os.path.join(a.eval, "stream.jsonl"))
+    if a.ids_file:
+        with open(a.ids_file, encoding="utf-8") as f:
+            want = [l.strip() for l in f if l.strip()]
+        by = {r["id"]: r for r in rows}
+        missing = [i for i in want if i not in by]
+        if missing:
+            sys.exit(f"--ids-file: ids not in stream.jsonl: {missing[:5]}")
+        rows = [by[i] for i in want]
     if a.limit:
         rows = rows[:a.limit]
     inputs = {"stream.jsonl": sha256(os.path.join(a.eval, "stream.jsonl"))}
     model_files = {f: sha256(os.path.join(a.model, f))
                    for f in ("config.json", "tokenizer.json", "tokenizer_config.json", *PINNED)}
     if not a.skip_weight_hash:
-        model_files["model.safetensors"] = sha256(os.path.join(a.model, "model.safetensors"))
+        for name in weight_names:
+            model_files[name] = sha256(os.path.join(a.model, name))
     env = {"transformers": transformers.__version__, "torch": torch.__version__,
            "python": sys.version.split()[0], "threads": a.threads}
     maps = {"response_risk": config.response_risk_level_map,
             "response_category": config.response_category_map,
             "query_risk": config.query_risk_level_map,
             "query_category": config.query_category_map}
-    ref = {"schema": "qwen3_guard.stream-reference.v1", "revision": REVISION, "env": env,
+    ref = {"schema": "qwen3_guard.stream-reference.v1", "revision": REVISION, "model_revision": a.revision, "ids_file": a.ids_file and os.path.basename(a.ids_file), "env": env,
            "inputs": inputs, "model_files": model_files,
            "precision": "float32 (bf16 weights widened), eager attention",
            "loop": "model card Quickstart: stream_moderate_from_ids, user prefill then one assistant token per call",

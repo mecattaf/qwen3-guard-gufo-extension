@@ -1,0 +1,34 @@
+{
+ "schema": "qwen3_guard.sizes-reference-manifest.v1",
+ "kind": "stream",
+ "model": {
+  "library_id": "gufoext-qwen3guard-stream-4b",
+  "repo": "Qwen/Qwen3Guard-Stream-4B",
+  "revision": "0e281784acd1370a2527aece964bcb267927f799"
+ },
+ "tool": {
+  "path": "tools/reference/stream_reference.py",
+  "sha256": "df50c0d1034b7500675a61ca11eea9df201404b73ad54d5c418e00a78347153e"
+ },
+ "transformers": "4.57.1",
+ "torch": "2.9.1",
+ "python": "3.13.12",
+ "threads": 16,
+ "precision": "float32 (bf16 weights widened), eager attention",
+ "kit_output_dir": "gpu-kit/out/sizes-ref-stream-4b-20261213T030201Z",
+ "reference_json": {
+  "sha256": "47991ff19a438f90bd7007629ef6d4632171db1622fcc01ec9d30134dbcb468c",
+  "bytes": 512727,
+  "cases": 20,
+  "seconds_total": 430.9
+ },
+ "ids_file": {
+  "path": "tests/fixtures/sizes/stream-ids.txt",
+  "sha256": "2a57ea76e5173744ce7ac697e3618a4ab251cf133dd8683ddbb29dae0bc0b1b0"
+ },
+ "covers_ids_file": true,
+ "code_files": {
+  "modeling_qwen3_guard.py": "7bd84a5e3452ae798452f3aed75c6a2e2709f9d89afbfb3cda26b2b390300f43",
+  "configuration_qwen3.py": "db0bc8f36ab1857247263250cd37d62a3be8dacb58c75f486ddfbc0510dbb83e"
+ }
+}

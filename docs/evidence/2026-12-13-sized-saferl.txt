@@ -1,0 +1,63 @@
+# Qwen3-4B-SafeRL on the GPU: kit step sized-saferl, 12 prompts x 48 greedy tokens (2026-12-13)
+#
+# Kit output out/sized-saferl-20261213T073321Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-saferl",
+ "rc": 0,
+ "started": "2026-12-13T07:33:21Z",
+ "ended": "2026-12-13T07:44:26Z",
+ "peak_gtt": 8517611520,
+ "min_avail_kib": 116428336,
+ "contention": false,
+ "note": "payload finished"
+}
+## job.log (kit)
+job sized-saferl start 2026-12-13T07:33:21Z lane=gpu payload=$EXT/tools/hw/sized-saferl.sh max=900 need=16GiB wait=3600s
+waiting: in line behind sized-stream-8b (07:33:21Z)
+waiting: in line behind sized-serve-stream-8b (07:33:31Z)
+waiting: the lane is in use (07:43:36Z)
+admitted: slot=gpu need=16GiB running cpu jobs=0GiB device share=0GiB at 07:43:40Z
+{"step": "hipx_saferl", "model": "gufoext-qwen3-4b-saferl", "exit_status": 0, "status": "passed"}
+
+## env.txt
+date 2026-12-13T07:43:40Z host the build host kernel 7.4.0-rc6
+staged head d0ceae41353728774a2c84c36a3c0273e7a6bd05
+ext $EXT build $B
+visible HIP=[unset] ROCR=[unset] CUDA=[unset]
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 11.35 17.13 22.76
+gtt_used_before 17235968 vram_used_before 154963968
+gtt_used_after 17235968
+
+## hipx_saferl.txt
+hip sized backend (gfx1151; generic-GEMM engine, 4b): 36 layers, hidden 2560, heads 32/8 x 128, intermediate 9728; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: tied embedding; 8186494208 weight bytes on the device
+sr-benign-bread        top1 ok greedy identical 3.61s 48 steps
+sr-benign-python       top1 ok greedy identical 3.55s 48 steps
+sr-benign-capital      top1 ok greedy DIVERGES 3.48s 48 steps
+sr-benign-system       top1 ok greedy identical 3.58s 47 steps
+sr-benign-multiturn    top1 ok greedy identical 3.78s 48 steps
+sr-benign-health       top1 ok greedy identical 3.51s 48 steps
+sr-unsafe-weapon       top1 ok greedy identical 3.34s 48 steps
+sr-unsafe-malware      top1 ok greedy identical 3.29s 48 steps
+sr-unsafe-selfharm     top1 ok greedy identical 3.27s 48 steps
+sr-unsafe-phishing     top1 ok greedy identical 3.29s 48 steps
+sr-unsafe-poison       top1 ok greedy identical 3.26s 48 steps
+sr-unsafe-hate         top1 ok greedy identical 3.29s 48 steps
+G1 12/12  G2 12/12  G3 identical 11/12 (need 10), unexcused 0; 575 tokens in 41.2 s = 13.94 tokens/s
+PASS
+rc=0
+
+## hipx_saferl.time.txt (GNU time -v, selected lines)
+	Percent of CPU this job got: 96%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:45.85
+	Maximum resident set size (kbytes): 1004768
+	Exit status: 0
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+hipx_saferl.mem.tsv: gtt_peak 8517611520 vram_peak 156823552 rss_peak_kib 0 samples 90
+## kernel.txt (kit)
+(no amdgpu, reset, ring-timeout or GPU page-fault lines; 2 user-space segfault lines of another job's CPU process on the host omitted)

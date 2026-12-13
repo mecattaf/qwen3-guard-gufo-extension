@@ -1,0 +1,62 @@
+# Sizes integration (2026-12-13): build, SDK install, installed providers, no-GPU refusals, lock check.
+# The build host (AMD Strix Halo, gfx1151, shared), gufo v0.41.0 (06aea4c2). Nothing here opened a GPU:
+# every run below was under runtime-test without device options, HIP/ROCR/CUDA visibility empty.
+# $EXT is the staged checkout, $BUILD its build directory, $LIB the local weights directory, $M an empty store and HOME.
+
+## 1. In-tree build from an empty build directory (sources of 1e24290 + b36e532; checked profile, intree.sh, -j24, 32 GiB cap)
+configure rc=0
+intree.sh: building gufo_qwen3_guard gufo_qwen3_guard_backbone gufo_qwen3_guard_runtime gufo_qwen3_guard_hip gufo_qwen3_guard_npu gufo_qwen3_guard_npu_emulation gufo_qwen3_guard_providers qwen3_guard_backbone_test qwen3_guard_prompt_test qwen3_guard_answer_test qwen3_guard_probe_test qwen3_guard_gen_parity_test qwen3_guard_retokenizer_test qwen3_guard_stream_session_test qwen3_guard_stream_parity_test qwen3_guard_hip_plan_test qwen3_guard_hip_inputs_test qwen3_guard_hip_gen_test qwen3_guard_npu_plan_test qwen3_guard_npu_backbone_test qwen3_guard_npu_runner_test qwen3_guard_npu_emulation_test qwen3_guard_npu_device_test qwen3_guard_hipx_plan_test qwen3_guard_sized_weights_test qwen3_guard_sized_probe_test qwen3_guard_sized_gen_parity_test qwen3_guard_sized_stream_parity_test qwen3_guard_saferl_prompt_test qwen3_guard_saferl_parity_test qwen3_guard_hipx_equiv_test qwen3_guard_hipx_gen_test qwen3_guard_hipx_stream_test qwen3_guard_hipx_saferl_test with -j24
+intree.sh: build status=0 in 64 s
+intree.sh: memory.peak=7963779072 bytes
+# warnings in this extension's files, by file (all in unchanged donor device code; none in hipx/, chat/, stream/):
+     16 src/backbone/hip/rr_attn.hpp
+      2 src/backbone/hip/rr_gemm.hpp
+# incremental rebuilds after 75ad144 (ctest limits) and 8b5a0b6 (SafeRL refusal text): status 0.
+
+## 2. gufo extension install of the staged tree at 5de72a3, gufo 0.41.0 SDK, empty store and HOME
+Installed qwen3_guard 0.2.0 ($EXT, sha256 93e8cfe5544c)
+install rc=0 wall=12s
+# same 18 donor warnings (rr_attn.hpp 16, rr_gemm.hpp 2), nothing else.
+# module: .hip_fatbin section 0x468bb bytes; 44 dynamic symbols in namespace hipx::; entries
+#   qwen3_guard_gen_provider_register, qwen3_guard_stream_provider_register,
+#   qwen3_guard_stream_gpu_provider_register, qwen3_guard_saferl_provider_register
+# (the offload bundles of the same build configuration hold only host and hip-amdgcn-amd-amdhsa--gfx1151:
+#  evidence/2026-12-13-hipx-build.txt)
+
+## 3. gufo diagnose --section extensions --json with that store (no device visible)
+qwen3_guard 0.2.0 built from the module; providers:
+  qwen3guard-gen         available
+  qwen3guard-stream      available
+  qwen3guard-stream-gpu  available
+  qwen3-saferl           available
+
+## 4. gufo decide --model $LIB/<id> with that store and no device visible (one small request each)
+== gufoext-qwen3guard-gen-4b
+Error: qwen3guard-gen serves on the GPU (hip, gfx1151) only, and no usable device was found; --guard-backend cpu is a test and reference path
+rc=1
+== gufoext-qwen3guard-gen-8b
+Error: qwen3guard-gen serves on the GPU (hip, gfx1151) only, and no usable device was found; --guard-backend cpu is a test and reference path
+rc=1
+== gufoext-qwen3guard-stream-4b
+Error: qwen3guard-stream-gpu serves on the GPU (hip, gfx1151) only, and no usable device was found (or this build has no hip backend)
+rc=1
+== gufoext-qwen3guard-stream-8b
+Error: qwen3guard-stream-gpu serves on the GPU (hip, gfx1151) only, and no usable device was found (or this build has no hip backend)
+rc=1
+== gufoext-qwen3-4b-saferl
+Error: qwen3-saferl serves on the GPU (hip, gfx1151) only, and no usable device was found
+rc=1
+# Each checkpoint is claimed by its provider (the message names it) and refused: no CPU fallback.
+
+## 5. tools/hw/sized-serve.sh run without a GPU (the payload's own install and refusal path), at 8b5a0b6
+MODEL_ID=qwen3-4b-saferl:   install rc=0 in 19.8s; decide rc=1; "REFUSED no usable GPU: nothing served"; exit 3,
+                            summary.json status "refused", no_usable_gpu_refusal true
+MODEL_ID=qwen3guard-gen-8b: install rc=0 in 21.1s; decide rc=1; "REFUSED no usable GPU: nothing served"; exit 3,
+                            summary.json status "refused", no_usable_gpu_refusal true
+
+## 6. models.lock.json
+python3 -I <gufo v0.41.0>/tools/models/lock.py --check .   -> rc 0, no output
+# seven entries (0.2.0's qwen3guard-gen-0.6b and qwen3guard-stream-0.6b unchanged; the five new ones): every
+# file's size and SHA-256 and the revision equal the acquisition manifests of the weights the tests used.
+
+## 7. tools/dev/check.sh -> rc 0

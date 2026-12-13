@@ -1,0 +1,56 @@
+# Qwen3Guard-Gen-4B on the GPU: kit step sized-gen-4b, G1-G5 on 48 conversations (2026-12-13)
+#
+# Kit output out/sized-gen-4b-20261213T071430Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-gen-4b",
+ "rc": 0,
+ "started": "2026-12-13T07:14:30Z",
+ "ended": "2026-12-13T07:24:22Z",
+ "peak_gtt": 9033510912,
+ "min_avail_kib": 116281684,
+ "contention": false,
+ "note": "payload finished"
+}
+## overlap: the cpu lane was busy during this job (speed figures not clean)
+
+## job.log (kit)
+job sized-gen-4b start 2026-12-13T07:14:30Z lane=gpu payload=$EXT/tools/hw/sized-gen.sh max=900 need=16GiB wait=3600s
+waiting: the lane is in use (07:14:51Z)
+admitted: slot=gpu need=16GiB running cpu jobs=4GiB device share=0GiB at 07:22:48Z
+{"step": "hipx_gen", "model": "gufoext-qwen3guard-gen-4b", "exit_status": 0, "status": "passed"}
+
+## env.txt
+date 2026-12-13T07:22:48Z host the build host kernel 7.4.0-rc6
+staged head d0ceae41353728774a2c84c36a3c0273e7a6bd05
+ext $EXT build $B
+visible HIP=[unset] ROCR=[unset] CUDA=[unset]
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 38.64 39.25 35.60
+gtt_used_before 17235968 vram_used_before 154963968
+gtt_used_after 17235968
+
+## hipx_gen.txt
+hip sized backend (gfx1151; generic-GEMM engine, 4b): 36 layers, hidden 2560, heads 32/8 x 128, intermediate 9728; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: tied embedding (the stored lm_head.weight is not uploaded); 8186494208 weight bytes on the device; context 8192 tokens; re-prefill path (preambles shared per packed prefill)
+load 7.2 s
+PASS  label token ids are 22291, 73067, 2093
+label only: 175.2 ms per verdict in batches (8.41 s for 48); 278.2 ms alone (first 8)
+with categories: 1463.1 ms per verdict (70.23 s for 48; 558 answer tokens, 125.9 ms per answer token)
+cases 48 | G1 id mismatches 0 | G2 text mismatches 0 (+0 with margin < 0.02) | G3 score diffs > 1e-3: 0 (worst 8.76e-04; worst logit diff 2.40e-02) | G4 parse mismatches 0 | G5 exactness failures 0
+NOTE  label-logit margin diff vs reference: mean 0.0087 p99 0.0279 max 0.0279; scored-label differences above gap 0.15: 0 (provisional device tolerances 0.030 / 0.10 / 0.15)
+OK
+rc=0
+
+## hipx_gen.time.txt (GNU time -v, selected lines)
+	Percent of CPU this job got: 89%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:33.79
+	Maximum resident set size (kbytes): 1076276
+	Exit status: 0
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+hipx_gen.mem.tsv: gtt_peak 9033510912 vram_peak 156827648 rss_peak_kib 0 samples 176
+## kernel.txt (kit)
+(no amdgpu/reset/oom lines, or journal not permitted)

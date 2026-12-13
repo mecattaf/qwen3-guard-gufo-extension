@@ -39,5 +39,11 @@ bool HasArchitecture(const Config& cfg, std::string_view arch);
 // and Qwen3-Reranker-0.6B: 28 layers, hidden 1024, 16/8 heads of 128,
 // intermediate 3072.
 bool IsQwen3_0_6B(const Config& cfg);
+// The shape table of this extension (all heads of 128, vocabulary 151936 is
+// not checked here): "0.6b" = 28 layers, hidden 1024, 16/8 heads, inter 3072;
+// "4b" = 36, 2560, 32/8, 9728; "8b" = 36, 4096, 32/8, 12288. Empty for any
+// other shape.
+std::string SizeName(const Config& cfg);
+bool IsSupportedSize(const Config& cfg);
 
 }  // namespace gufo::models::qwen3_guard::backbone

@@ -38,6 +38,11 @@ class PrefixCache;
 
 namespace gufo::models::qwen3_guard::gen {
 
+// The model id of a size name ("0.6b", "4b", "8b").
+inline std::string GenModelId(const std::string& size) {
+  return "qwen3guard-gen-" + (size.empty() ? std::string("0.6b") : size);
+}
+
 inline constexpr int kCardMaxNewTokens = 128;
 // The re-prefill path (the hip backend) decodes at most this many new
 // tokens, whatever the request asks (each step runs the whole sequence
@@ -135,6 +140,8 @@ public:
   [[nodiscard]] backbone::Backbone& backbone() { return *backbone_; }
   [[nodiscard]] const LabelTokens& label_tokens() const { return labels_; }
   [[nodiscard]] std::string Describe() const;
+  // "qwen3guard-gen-0.6b", "-4b" or "-8b", from the loaded shape.
+  [[nodiscard]] std::string ModelId() const;
 
 private:
   GenModel();

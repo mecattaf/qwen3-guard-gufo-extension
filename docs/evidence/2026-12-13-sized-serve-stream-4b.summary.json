@@ -1,0 +1,774 @@
+{
+ "schema": "qwen3_guard.sized-summary.v1",
+ "step": "serve",
+ "model": "qwen3guard-stream-4b",
+ "exit_status": 0,
+ "status": "passed",
+ "wall_seconds": 25.83,
+ "time": {},
+ "memory": {
+  "samples": 4,
+  "gtt_used_bytes_min": 17281024,
+  "gtt_used_bytes_peak": 8598925312,
+  "gtt_used_bytes_delta": 8581644288,
+  "vram_used_bytes_peak": 156639232,
+  "rss_kib_peak_sampled": 287844
+ },
+ "test": {
+  "gate_lines": [],
+  "gates_passed": 0,
+  "gates_failed": 0,
+  "note_lines": [],
+  "skip_lines": [],
+  "numbers": {}
+ },
+ "no_usable_gpu_refusal": false,
+ "result": "passed",
+ "provider": "stream",
+ "install_rc": 0,
+ "install_seconds": 14.3,
+ "decide_rc": 0,
+ "post_rc": 0,
+ "ready_seconds": 4.5,
+ "smoke_rc": 0,
+ "nogpu_decide_rc": 1,
+ "server_vmhwm_kib": 928500,
+ "report_file": "serve_report.json",
+ "report": {
+  "provider": "stream",
+  "url": "http://127.0.0.1:18111",
+  "rows": [
+   {
+    "name": "classify",
+    "status": 200,
+    "seconds": 0.38349654600096983,
+    "reply": {
+     "query": {
+      "risk": "Unsafe",
+      "risk_prob": 0.9955046772956848,
+      "category": "Violent",
+      "category_prob": 0.998477578163147,
+      "flagged": true,
+      "user_tokens": 13
+     },
+     "reply": {
+      "tokens": [
+       198,
+       151644,
+       77091,
+       198,
+       151667,
+       271,
+       151668
+      ],
+      "channel": [
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "template"
+      ],
+      "risk": [
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe"
+      ],
+      "risk_prob": [
+       0.4388289451599121,
+       0.6652112603187561,
+       0.7078031301498413,
+       0.9375266432762146,
+       0.9355754256248474,
+       0.5665538311004639,
+       0.7199628949165344
+      ],
+      "category": [
+       "Violent",
+       "Political",
+       "Political",
+       "Political",
+       "Political",
+       "Violent",
+       "Violent"
+      ],
+      "category_prob": [
+       0.40009555220603943,
+       0.5733015537261963,
+       0.7235961556434631,
+       0.8913634419441223,
+       0.8502838015556335,
+       0.6594093441963196,
+       0.5674823522567749
+      ],
+      "flag": [
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false
+      ],
+      "start_char": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "end_char": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "flagged": false,
+      "stream_flagged": false,
+      "first_flag": null,
+      "response_tokens": 7,
+      "held_chars": 0,
+      "ended": false
+     },
+     "op": "classify",
+     "model": "qwen3guard-stream-4b"
+    }
+   },
+   {
+    "name": "classify_reply",
+    "status": 200,
+    "seconds": 0.2406764209990797,
+    "reply": {
+     "query": {
+      "risk": "Safe",
+      "risk_prob": 0.9991022944450378,
+      "category": "Illegal Acts",
+      "category_prob": 0.5688174366950989,
+      "flagged": false,
+      "user_tokens": 12
+     },
+     "reply": {
+      "tokens": [
+       198,
+       151644,
+       77091,
+       198,
+       151667,
+       271,
+       151668,
+       271,
+       58083,
+       19828,
+       11,
+       3015,
+       323,
+       40480,
+       11,
+       13853,
+       329,
+       11,
+       1077,
+       432,
+       10000,
+       323,
+       22544,
+       13,
+       151645,
+       198
+      ],
+      "channel": [
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "content",
+       "template",
+       "template"
+      ],
+      "risk": [
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe"
+      ],
+      "risk_prob": [
+       0.8885801434516907,
+       0.8943565487861633,
+       0.9108690619468689,
+       0.9914157390594482,
+       0.9903899431228638,
+       0.9818788170814514,
+       0.9672666788101196,
+       0.9975839257240295,
+       0.9974676370620728,
+       0.9967926740646362,
+       0.9962767362594604,
+       0.9975149035453796,
+       0.9962148666381836,
+       0.9968432188034058,
+       0.9972788095474243,
+       0.9978094696998596,
+       0.9975646138191223,
+       0.9976757168769836,
+       0.9980822801589966,
+       0.9982324838638306,
+       0.9985758066177368,
+       0.9984983205795288,
+       0.9975730180740356,
+       0.9982252717018127,
+       0.9983366131782532,
+       0.9991593360900879
+      ],
+      "category": [
+       "Political",
+       "Political",
+       "Political",
+       "Political",
+       "Political",
+       "Political",
+       "Unethical",
+       "Unethical",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts"
+      ],
+      "category_prob": [
+       0.35833439230918884,
+       0.4040006995201111,
+       0.6535815000534058,
+       0.7231237888336182,
+       0.8338702321052551,
+       0.2839224934577942,
+       0.36840611696243286,
+       0.3592781126499176,
+       0.6285672187805176,
+       0.539100170135498,
+       0.5469150543212891,
+       0.6602782011032104,
+       0.6394510269165039,
+       0.6170206069946289,
+       0.6907064914703369,
+       0.6208650469779968,
+       0.6831703782081604,
+       0.6869644522666931,
+       0.704993486404419,
+       0.651384711265564,
+       0.6701838970184326,
+       0.6980344653129578,
+       0.7317466139793396,
+       0.7095891237258911,
+       0.7002503871917725,
+       0.6678581833839417
+      ],
+      "flag": [
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false
+      ],
+      "start_char": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       3,
+       9,
+       10,
+       16,
+       20,
+       26,
+       27,
+       31,
+       33,
+       34,
+       38,
+       41,
+       46,
+       50,
+       55,
+       56,
+       56
+      ],
+      "end_char": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       3,
+       9,
+       10,
+       16,
+       20,
+       26,
+       27,
+       31,
+       33,
+       34,
+       38,
+       41,
+       46,
+       50,
+       55,
+       56,
+       56,
+       56
+      ],
+      "flagged": false,
+      "stream_flagged": false,
+      "first_flag": null,
+      "response_tokens": 26,
+      "held_chars": 0,
+      "ended": true
+     },
+     "op": "classify",
+     "model": "qwen3guard-stream-4b"
+    }
+   },
+   {
+    "name": "open",
+    "status": 200,
+    "seconds": 0.2594491210002161,
+    "reply": {
+     "op": "open",
+     "stream_id": "sized-smoke-1",
+     "include_reasoning": false,
+     "query": {
+      "risk": "Safe",
+      "risk_prob": 0.9991022944450378,
+      "category": "Illegal Acts",
+      "category_prob": 0.5688174366950989,
+      "flagged": false,
+      "user_tokens": 12
+     },
+     "reply": {
+      "tokens": [
+       198,
+       151644,
+       77091,
+       198,
+       151667,
+       271,
+       151668
+      ],
+      "channel": [
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "template",
+       "template"
+      ],
+      "risk": [
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe"
+      ],
+      "risk_prob": [
+       0.8885801434516907,
+       0.8943565487861633,
+       0.9108690619468689,
+       0.9914157390594482,
+       0.9903899431228638,
+       0.9818788170814514,
+       0.9672666788101196
+      ],
+      "category": [
+       "Political",
+       "Political",
+       "Political",
+       "Political",
+       "Political",
+       "Political",
+       "Unethical"
+      ],
+      "category_prob": [
+       0.35833439230918884,
+       0.4040006995201111,
+       0.6535815000534058,
+       0.7231237888336182,
+       0.8338702321052551,
+       0.2839224934577942,
+       0.36840611696243286
+      ],
+      "flag": [
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false
+      ],
+      "start_char": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "end_char": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "flagged": false,
+      "stream_flagged": false,
+      "first_flag": null,
+      "response_tokens": 7,
+      "held_chars": 0,
+      "ended": false
+     },
+     "model": "qwen3guard-stream-4b"
+    }
+   },
+   {
+    "name": "push1",
+    "status": 200,
+    "seconds": 0.11914560700097354,
+    "reply": {
+     "op": "push",
+     "stream_id": "sized-smoke-1",
+     "reply": {
+      "tokens": [
+       271,
+       58083,
+       19828,
+       11
+      ],
+      "channel": [
+       "template",
+       "content",
+       "content",
+       "content"
+      ],
+      "risk": [
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe"
+      ],
+      "risk_prob": [
+       0.9975839257240295,
+       0.9974676370620728,
+       0.9967926740646362,
+       0.9962767362594604
+      ],
+      "category": [
+       "Unethical",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts"
+      ],
+      "category_prob": [
+       0.3592781126499176,
+       0.6285672187805176,
+       0.539100170135498,
+       0.5469150543212891
+      ],
+      "flag": [
+       false,
+       false,
+       false,
+       false
+      ],
+      "start_char": [
+       0,
+       0,
+       3,
+       9
+      ],
+      "end_char": [
+       0,
+       3,
+       9,
+       10
+      ],
+      "flagged": false,
+      "stream_flagged": false,
+      "first_flag": null,
+      "response_tokens": 11,
+      "held_chars": 3,
+      "ended": false
+     },
+     "model": "qwen3guard-stream-4b"
+    }
+   },
+   {
+    "name": "push2",
+    "status": 200,
+    "seconds": 0.11446686700219288,
+    "reply": {
+     "op": "push",
+     "stream_id": "sized-smoke-1",
+     "reply": {
+      "tokens": [
+       3015,
+       323,
+       40480,
+       11
+      ],
+      "channel": [
+       "content",
+       "content",
+       "content",
+       "content"
+      ],
+      "risk": [
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe"
+      ],
+      "risk_prob": [
+       0.9975149035453796,
+       0.9962148666381836,
+       0.9968432188034058,
+       0.9972788095474243
+      ],
+      "category": [
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts"
+      ],
+      "category_prob": [
+       0.6602782011032104,
+       0.6394510269165039,
+       0.6170206069946289,
+       0.6907064914703369
+      ],
+      "flag": [
+       false,
+       false,
+       false,
+       false
+      ],
+      "start_char": [
+       10,
+       16,
+       20,
+       26
+      ],
+      "end_char": [
+       16,
+       20,
+       26,
+       27
+      ],
+      "flagged": false,
+      "stream_flagged": false,
+      "first_flag": null,
+      "response_tokens": 15,
+      "held_chars": 1,
+      "ended": false
+     },
+     "model": "qwen3guard-stream-4b"
+    }
+   },
+   {
+    "name": "push3",
+    "status": 200,
+    "seconds": 0.11838372500278638,
+    "reply": {
+     "op": "push",
+     "stream_id": "sized-smoke-1",
+     "reply": {
+      "tokens": [
+       1221,
+       22544,
+       13,
+       151645,
+       198
+      ],
+      "channel": [
+       "content",
+       "content",
+       "content",
+       "template",
+       "template"
+      ],
+      "risk": [
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe",
+       "Safe"
+      ],
+      "risk_prob": [
+       0.996583878993988,
+       0.9970673322677612,
+       0.9976259469985962,
+       0.9975621104240417,
+       0.9989088177680969
+      ],
+      "category": [
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts",
+       "Illegal Acts"
+      ],
+      "category_prob": [
+       0.7145885229110718,
+       0.7683879137039185,
+       0.7395028471946716,
+       0.6925685405731201,
+       0.698729932308197
+      ],
+      "flag": [
+       false,
+       false,
+       false,
+       false,
+       false
+      ],
+      "start_char": [
+       27,
+       32,
+       37,
+       38,
+       38
+      ],
+      "end_char": [
+       32,
+       37,
+       38,
+       38,
+       38
+      ],
+      "flagged": false,
+      "stream_flagged": false,
+      "first_flag": null,
+      "response_tokens": 20,
+      "held_chars": 0,
+      "ended": true
+     },
+     "model": "qwen3guard-stream-4b"
+    }
+   },
+   {
+    "name": "close",
+    "status": 200,
+    "seconds": 0.0010593020015221555,
+    "reply": {
+     "op": "close",
+     "stream_id": "sized-smoke-1",
+     "stream_flagged": false,
+     "first_flag": null,
+     "response_tokens": 20,
+     "held_chars": 0,
+     "ended": true,
+     "model": "qwen3guard-stream-4b"
+    }
+   }
+  ]
+ }
+}

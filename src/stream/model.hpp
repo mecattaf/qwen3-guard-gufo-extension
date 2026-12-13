@@ -79,8 +79,10 @@ public:
   [[nodiscard]] std::string TokenBytes(std::int32_t id) const;
 
   // Runs `ids` on `state` in forwards of at most `max_rows` rows and applies
-  // `stack` to every row (all_rows) or to the last one. Throws
-  // std::invalid_argument when the state is full.
+  // `stack` to every row (all_rows) or to the last one. A backend whose
+  // KeepsKv() is false takes them in one forward whatever `max_rows` says
+  // (each forward re-runs the whole sequence), with the kept rows equal to the
+  // new rows. Throws std::invalid_argument when the state is full.
   [[nodiscard]] std::vector<HeadOutput> Run(backbone::SequenceState& state,
                                             std::span<const std::int32_t> ids,
                                             Stack stack, bool all_rows,
