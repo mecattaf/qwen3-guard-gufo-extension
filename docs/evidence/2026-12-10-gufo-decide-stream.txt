@@ -1,0 +1,29 @@
+# gufo 0.41.0 (SDK build on the test machine) with this module installed by 'gufo extension install' into an empty store
+# (Installed qwen3_guard 0.1.0, sha256 ba25e87e53c3), inside runtime-test without device options; request: {"op":"classify", a user question and an assistant answer}
+# script: for args in '' --npu '--guard-backend npu' '--guard-backend hip'; gufo decide --model $S $args --request classify.json
+== devices visible: accel=[] dri=[] kfd=[] sysfs accel=[]
+== gufo decide --model $S  --request classify.json
+exit 0
+-- stdout (first 600 bytes)
+{"query":{"risk":"Safe","risk_prob":0.9976434111595154,"category":"Illegal Acts","category_prob":0.418235719203949,"flagged":false,"user_tokens":10},"reply":{"tokens":[198,151644,77091,198,151667,271,151668,271,58083,19828,11,3015,11,12021,323,40480,11,13853,329,11,1077,432,10000,11,1221,22544,518,220,17,17,15,356,13,151645,198],"channel":["template","template","template","template","template","template","template","template","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content",
+-- stderr (last 15 lines)
+Decision: 824 ms
+== gufo decide --model $S --npu --request classify.json
+exit 1
+-- stdout (first 600 bytes)
+
+-- stderr (last 15 lines)
+Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU
+== gufo decide --model $S --guard-backend npu --request classify.json
+exit 1
+-- stdout (first 600 bytes)
+
+-- stderr (last 15 lines)
+Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU
+== gufo decide --model $S --guard-backend hip --request classify.json
+exit 1
+-- stdout (first 600 bytes)
+
+-- stderr (last 15 lines)
+Error: the hip backend serves qwen3guard-gen only; qwen3guard-stream runs on cpu or, with --npu, on the NPU
+

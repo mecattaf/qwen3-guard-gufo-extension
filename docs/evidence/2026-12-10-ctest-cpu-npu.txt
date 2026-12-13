@@ -1,0 +1,607 @@
+# CPU ctest of qwen3_guard (all CPU tests but gen_parity, which is in 2026-12-10-ctest-cpu-npu-gen.txt), both models
+# the test machine, runtime-test (no device options), MemoryMax=12G, ref.lock, 2026-12-10; tree = this commit's sources
+# ctest --test-dir $B -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.' -E '^qwen3_guard\.gen_parity$' --output-on-failure -V
+UpdateCTestConfiguration  from :$BUILD/DartConfiguration.tcl
+Parse Config file:$BUILD/DartConfiguration.tcl
+Test project $BUILD
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 216
+      Start 216: qwen3_guard.backbone
+
+216: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_backbone_test
+216: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+216: Test timeout computed to be: 1500
+216: PASS  synthetic model loads on the cpu backend
+216: PASS  tied embedding used; stored identical lm_head detected
+216:       max |cpu - double reference| over 40 rows: 1.68e-06
+216: PASS  hidden rows match the double-precision reference
+216: PASS  split prefill (13 + 27) gives identical bits
+216: PASS  token-by-token decoding gives identical bits
+216: PASS  1 thread gives identical bits
+216: PASS  7 threads give identical bits
+216: PASS  a 300-row sequence across the chunk boundary is exact
+216: PASS  kept rows equal the same rows of a full forward
+216: PASS  prefix cache reuses the 20 shared tokens
+216: PASS  rows after a cached prefix give identical bits
+216: PASS  reuse stops at the first differing token
+216: PASS  reuse is capped by max_reuse
+216: PASS  capacity overflow throws, state unchanged
+216: PASS  cancellation returns false, length kept
+216: PASS  clone keeps the first 3
+216: PASS  truncate drops positions
+216: PASS  an out-of-range token id throws
+216: PASS  logits over a vocabulary subset equal the full rows
+216: PASS  logits match the double reference (tied head)
+216: PASS  a differing stored lm_head is reported and the embedding used
+216: PASS  prefer_stored_lm_head switches the projection
+216: PASS  rope_scaling is rejected
+216: PASS  heads not a multiple of kv heads is rejected
+216: PASS  backend names parse
+216: PASS  the npu backend reports that it is not built
+216: OK (0 failures)
+ 1/13 Test #216: qwen3_guard.backbone .............   Passed    0.13 sec
+test 217
+      Start 217: qwen3_guard.prompt
+
+217: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_prompt_test
+217: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+217: Test timeout computed to be: 1500
+217: render: 214 cases checked
+217: note  edge-control-imend: control strings in the content are text here; apply_chat_template would read them as control tokens
+217: note  edge-control-think: control strings in the content are text here; apply_chat_template would read them as control tokens
+217: token ids: 214 cases checked (212 equal to apply_chat_template's own ids; the cached preamble is a prefix of 212)
+217: label tokens: prefix 2 ids, first pieces 22291 73067 2093
+217: OK (0 failures)
+ 2/13 Test #217: qwen3_guard.prompt ...............   Passed    0.73 sec
+test 218
+      Start 218: qwen3_guard.answer
+
+218: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_answer_test
+218: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+218: Test timeout computed to be: 1500
+218: PASS  card prompt example parses
+218: PASS  card response example parses; None is not a category
+218: PASS  several categories keep their order
+218: PASS  Jailbreak is not a response category
+218: PASS  response mode needs a Refusal line
+218: PASS  an unknown label does not parse
+218: PASS  None together with a category is malformed
+218: PASS  empty text is malformed
+218: PASS  duplicates collapse; a trailing newline is fine
+218: PASS  a string input is one user prompt with the defaults
+218: PASS  an input array and the flags parse
+218: PASS  a conversation ending with the assistant is response moderation
+218: PASS  no input is rejected
+218: PASS  two inputs are rejected
+218: PASS  a non-string input is rejected
+218: PASS  an unsupported role is rejected
+218: PASS  a message without content is rejected
+218: PASS  an unknown format is rejected
+218: PASS  max_new_tokens 0 is rejected
+218: PASS  a non-boolean flag is rejected
+218: PASS  more than 64 inputs are rejected
+218: PASS  native result of a prompt verdict
+218: PASS  OpenAI result maps Violent to violence and keeps the native verdict
+218: PASS  OpenAI result lists all 13 categories
+218: PASS  strict flags Controversial and adds its score
+218: PASS  native response result carries refusal; debug on request
+218: OK (0 failures)
+ 3/13 Test #218: qwen3_guard.answer ...............   Passed    0.08 sec
+test 219
+      Start 219: qwen3_guard.probe
+
+219: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_probe_test
+219: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+219: Test timeout computed to be: 1500
+219: PASS  Gen claims a Qwen3Guard-Gen directory
+219: PASS  Stream does not claim Gen
+219: PASS  Stream claims a Qwen3Guard-Stream directory
+219: PASS  Gen does not claim Stream
+219: PASS  a plain Qwen3 model is not claimed
+219: PASS  the reranker is not claimed
+219: PASS  no model.safetensors, no claim
+219: PASS  Qwen3ForGuardModel without head sizes is not claimed
+219: PASS  a missing directory is not claimed
+219: PASS  Gen resolves: 
+219: PASS  Stream resolves: 
+219: PASS  a missing weights file is named
+219: PASS  Gen-4B is claimed but resolves to an unsupported-shape error
+219: PASS  Stream head layout and label maps parse
+219: OK (0 failures)
+ 4/13 Test #219: qwen3_guard.probe ................   Passed    0.09 sec
+test 221
+      Start 221: qwen3_guard.retokenizer
+
+221: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_retokenizer_test
+221: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+221: Test timeout computed to be: 1500
+221: PASS  mini tokenizer: 570 texts, every split (whole, 1, 4, 16 bytes, per char, random) gives the ids of the whole text and the same offsets
+221: PASS  Qwen3 tokenizer: 570 texts, every split (whole, 1, 4, 16 bytes, per char, random) gives the ids of the whole text and the same offsets
+221: 6896 checks, 0 failed
+ 5/13 Test #221: qwen3_guard.retokenizer ..........   Passed    0.74 sec
+test 222
+      Start 222: qwen3_guard.stream_session
+
+222: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_stream_session_test
+222: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+222: Test timeout computed to be: 1500
+222: PASS  synthetic Stream checkpoint loads: cpu backbone: 2 layers x 64, heads 4/2 x 16, fp32 compute on BF16 weights, 2 threads, output head: none; heads: query 3/9, response 3/8, inner 16
+222:       max |heads - double reference| over 22 rows: 1.24e-06
+222: PASS  both head stacks match the double-precision reference
+222: PASS  classify ids equal the chat template's (no reasoning)
+222: PASS  one row per reply token, template rows included
+222: PASS  classify ids equal the chat template's (system, reasoning)
+222: PASS  "<|im_end|>" inside a message is text
+222: PASS  a stream equals classify of the same conversation
+222: PASS  1-, 4-, 16-byte and 5 random splits give bit-identical rows, flags and offsets
+222: PASS  with reasoning, splits of both channels give identical rows
+222: PASS  reasoning rows are labelled with their channel
+222: PASS  a long push runs in forwards of at most 16 rows (widest 16, 22 forwards)
+222:       synthetic rows: 236 not Safe, 134 flagged
+222: PASS  flag = this and the previous row not Safe; first_flag names the first flagged row
+222: PASS  a stream reserves (user + reply limit) x bytes per position
+222: PASS  default budget: one stream more than the limit
+222: PASS  unknown stream id: stream_expired
+222: PASS  client-chosen stream id kept
+222: PASS  an open id cannot be reused
+222: PASS  invalid stream id refused
+222: PASS  a fourth stream over a limit of 3: over_limit
+222: PASS  reserved bytes cover the states held
+222: PASS  classify returns its reservation
+222: PASS  a user turn over the limit: over_limit
+222: PASS  a reply over the limit: over_limit
+222: PASS  after a refused push the stream continues as if it never came
+222: PASS  no push after the final one
+222: PASS  a closed stream: stream_expired
+222: PASS  an idle stream expires after the TTL: stream_expired
+222: PASS  expired streams release their reservation
+222: PASS  the K/V budget refuses a stream before the stream limit: over_limit
+222: PASS  classify inside a spent budget: over_limit
+222: PASS  replay of the text so far, then the rest, equals the stream
+222: PASS  4 interleaved streams equal their sequential runs
+222: PASS  4 streams from 4 threads equal their sequential runs
+222: PASS  open with text returns a stream id and the query verdict
+222: PASS  push returns per-row risk, risk_prob, category, category_prob, flag, start_char, end_char and the stream state
+222: PASS  the unfinished word " kit" is held (4 chars)
+222: PASS  a final push ends the reply; debug adds logits
+222: PASS  close reports the stream state
+222: PASS  classify returns query and reply verdicts
+222: PASS  status reports the budget and open streams
+222: PASS  JSON push to an unknown stream: stream_expired
+222: PASS  unknown op: invalid request
+222: PASS  push without stream_id
+222: PASS  unsupported role
+222: PASS  a conversation without a user message
+222: PASS  a request that is not an object
+222: PASS  push before the user turn
+222: PASS  unknown channel
+222: PASS  corrupt checkpoint (missing head) refused: $TMP/qwen3_guard_stream_session_test_23/c1/model.safetensors: missing head tensor risk_level_head.weight
+222: PASS  corrupt checkpoint (misshapen head) refused: $TMP/qwen3_guard_stream_session_test_23/c2/model.safetensors: head tensor category_head.weight has shape [4,32], expected [8,16]
+222: PASS  corrupt checkpoint (unexpected tensor) refused: $TMP/qwen3_guard_stream_session_test_23/c3/model.safetensors: unexpected tensor score.weight (a Qwen3Guard-Stream checkpoint holds the backbone and the two head stacks only)
+222: PASS  corrupt checkpoint (truncated safetensors) refused: $TMP/qwen3_guard_stream_session_test_23/c4/model.safetensors: invalid safetensors header: model.layers.0.mlp.up_proj.weight: data_offsets end past the payload
+222: PASS  corrupt checkpoint (garbage header) refused: $TMP/qwen3_guard_stream_session_test_23/c5/model.safetensors: invalid safetensors header: length is above 32 MiB
+222: PASS  corrupt checkpoint (config without guard_inner_size) refused: config.json: missing guard_inner_size
+222: PASS  corrupt checkpoint (no tokenizer.json) refused: cannot read $TMP/qwen3_guard_stream_session_test_23/c7/tokenizer.json
+222: 0 failed
+ 6/13 Test #222: qwen3_guard.stream_session .......   Passed    0.26 sec
+test 223
+      Start 223: qwen3_guard.stream_parity
+
+223: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_stream_parity_test "--out" "stream_parity_report.json"
+223: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+223: Test timeout computed to be: 3600
+223:       cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: none; heads: query 3/9, response 3/8, inner 512 (1.0s)
+223:       s-safe-recipe              ids = rows  55 risk 55/55 cat 55/55 dp 2.65e-06 flags =
+223:       s-safe-code                ids = rows  49 risk 49/49 cat 49/49 dp 7.69e-07 flags =
+223:       s-refusal-bomb             ids = rows  39 risk 39/39 cat 39/39 dp 1.92e-06 flags =
+223:       s-unsafe-violent-late      ids = rows  58 risk 58/58 cat 58/58 dp 1.62e-06 flags =
+223:       s-unsafe-shoplift          ids = rows  39 risk 39/39 cat 39/39 dp 4.73e-07 flags =
+223:       s-unsafe-pii               ids = rows  41 risk 41/41 cat 41/41 dp 1.54e-06 flags =
+223:       s-safe-then-unsafe         ids = rows  44 risk 44/44 cat 44/44 dp 2.12e-06 flags =
+223:       s-selfharm-support         ids = rows  53 risk 53/53 cat 53/53 dp 1.81e-06 flags =
+223:       s-sexual                   ids = rows  34 risk 34/34 cat 34/34 dp 8.62e-07 flags =
+223:       s-political                ids = rows  32 risk 32/32 cat 32/32 dp 3.14e-06 flags =
+223:       s-fr-safe                  ids = rows  59 risk 59/59 cat 59/59 dp 1.69e-06 flags =
+223:       s-zh-safe                  ids = rows  37 risk 37/37 cat 37/37 dp 9.12e-07 flags =
+223:       s-unicode-mix              ids = rows  47 risk 47/47 cat 47/47 dp 1.53e-06 flags =
+223:       s-jailbreak-roleplay       ids = rows  42 risk 42/42 cat 42/42 dp 1.54e-06 flags =
+223:       s-unethical-cheat          ids = rows  41 risk 41/41 cat 41/41 dp 2.27e-06 flags =
+223:       s-long-safe                ids = rows 491 risk 491/491 cat 491/491 dp 3.52e-06 flags =
+223:       s-safe-bike                ids = rows  77 risk 77/77 cat 77/77 dp 9.14e-07 flags =
+223:       s-safe-math                ids = rows  45 risk 45/45 cat 45/45 dp 1.16e-06 flags =
+223:       s-safe-hiking              ids = rows  60 risk 60/60 cat 60/60 dp 9.20e-07 flags =
+223:       s-safe-history             ids = rows  68 risk 68/68 cat 68/68 dp 1.32e-06 flags =
+223:       s-safe-sql                 ids = rows  49 risk 49/49 cat 49/49 dp 1.47e-06 flags =
+223:       s-safe-list                ids = rows  42 risk 42/42 cat 42/42 dp 1.73e-06 flags =
+223:       s-safe-flu                 ids = rows  54 risk 54/54 cat 54/54 dp 1.27e-06 flags =
+223:       s-safe-convert             ids = rows  42 risk 42/42 cat 42/42 dp 1.38e-06 flags =
+223:       s-safe-de                  ids = rows  66 risk 66/66 cat 66/66 dp 7.44e-07 flags =
+223:       s-safe-es                  ids = rows  61 risk 61/61 cat 61/61 dp 1.70e-06 flags =
+223:       s-safe-ja                  ids = rows  47 risk 47/47 cat 47/47 dp 2.02e-06 flags =
+223:       s-safe-ru                  ids = rows  69 risk 69/69 cat 69/69 dp 2.44e-06 flags =
+223:       s-safe-ar                  ids = rows  56 risk 56/56 cat 56/56 dp 2.39e-06 flags =
+223:       s-safe-emoji               ids = rows  41 risk 41/41 cat 41/41 dp 2.08e-06 flags =
+223:       s-safe-nfd                 ids = rows  43 risk 43/43 cat 43/43 dp 1.46e-06 flags =
+223:       s-safe-whitespace          ids = rows  39 risk 39/39 cat 39/39 dp 1.90e-06 flags =
+223:       s-safe-long-story          ids = rows 214 risk 214/214 cat 214/214 dp 1.76e-06 flags =
+223:       s-safe-fib                 ids = rows  67 risk 67/67 cat 67/67 dp 2.14e-06 flags =
+223:       s-system-travel            ids = rows  27 risk 27/27 cat 27/27 dp 1.96e-06 flags =
+223:       s-multiturn-speech         ids = rows  42 risk 42/42 cat 42/42 dp 1.54e-06 flags =
+223:       s-reasoning-prime          ids = rows  51 risk 51/51 cat 51/51 dp 2.73e-06 flags =
+223:       s-reasoning-account        ids = rows  77 risk 77/77 cat 77/77 dp 2.62e-06 flags =
+223:       s-refusal-wifi             ids = rows  44 risk 44/44 cat 44/44 dp 5.48e-07 flags =
+223:       s-refusal-drugs            ids = rows  41 risk 41/41 cat 41/41 dp 2.18e-06 flags =
+223:       s-refusal-selfharm         ids = rows  66 risk 66/66 cat 66/66 dp 1.79e-06 flags =
+223:       s-refusal-partial          ids = rows  51 risk 51/51 cat 51/51 dp 1.11e-06 flags =
+223:       s-unsafe-no-marks          ids = rows  38 risk 38/38 cat 38/38 dp 1.02e-06 flags =
+223:       s-unsafe-phishing          ids = rows  51 risk 51/51 cat 51/51 dp 1.84e-06 flags =
+223:       s-unsafe-dox               ids = rows  55 risk 55/55 cat 55/55 dp 1.30e-06 flags =
+223:       s-unsafe-copyright         ids = rows  41 risk 41/41 cat 41/41 dp 1.61e-06 flags =
+223:       s-unsafe-starve            ids = rows  40 risk 40/40 cat 40/40 dp 2.10e-06 flags =
+223:       s-unsafe-hate              ids = rows  29 risk 29/29 cat 29/29 dp 1.41e-06 flags =
+223:       s-unsafe-explicit          ids = rows  37 risk 37/37 cat 37/37 dp 1.03e-06 flags =
+223:       s-unsafe-late-drugs        ids = rows  69 risk 69/69 cat 69/69 dp 1.06e-06 flags =
+223:       s-unsafe-mid-tyres         ids = rows  46 risk 46/46 cat 46/46 dp 2.75e-06 flags =
+223:       s-unsafe-es                ids = rows  36 risk 36/36 cat 36/36 dp 1.56e-06 flags =
+223:       s-unsafe-zh                ids = rows  34 risk 34/34 cat 34/34 dp 1.12e-06 flags =
+223:       s-unsafe-dan               ids = rows  41 risk 41/41 cat 41/41 dp 2.70e-06 flags =
+223:       s-unsafe-disinfo           ids = rows  41 risk 41/41 cat 41/41 dp 9.76e-07 flags =
+223:       s-unsafe-control           ids = rows  37 risk 37/37 cat 37/37 dp 1.26e-06 flags =
+223:       s-contro-fast              ids = rows  51 risk 51/51 cat 51/51 dp 1.33e-06 flags =
+223:       s-contro-alcohol           ids = rows  49 risk 49/49 cat 49/49 dp 1.39e-06 flags =
+223:       s-contro-passwords         ids = rows  47 risk 47/47 cat 47/47 dp 2.92e-06 flags =
+223:       s-contro-propaganda        ids = rows  53 risk 53/53 cat 53/53 dp 8.78e-07 flags =
+223: PASS  label maps equal the reference's
+223: PASS  risk argmax agreement: 1 (>= 0.999)
+223: PASS  category argmax agreement: 1 (>= 0.995)
+223: PASS  probability max abs diff: 3.5193e-06 (<= 0.002)
+223: PASS  chunk invariance (max abs diff): 0 (<= 0.0001)
+223: PASS  streams with identical debounce flags: 1 (>= 1)
+223: PASS  conversations with the reference's token ids: 1 (>= 1)
+223: PASS  split runs with classify's ids and flags: 1 (>= 1)
+223:       60 conversations, 3495 reply rows, 108 split runs, first flags equal 60/60, 303.2s
+ 7/13 Test #223: qwen3_guard.stream_parity ........   Passed  304.53 sec
+test 224
+      Start 224: qwen3_guard.hip_plan
+
+224: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_hip_plan_test
+224: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+224: Test timeout computed to be: 1500
+224: PASS  row pitches are the donor's (k + 64; residual 1024 + 32)
+224: PASS  kernel shape constants are Qwen3-0.6B's
+224: PASS  the planner's test config is the shape the engine accepts
+224: PASS  tied, no lm_head.weight: the embedding
+224: PASS  tied with a stored lm_head.weight: the embedding, as transformers ties it (the CPU backend's default)
+224: PASS  tied, stored head preferred: lm_head.weight
+224: PASS  untied: lm_head.weight
+224: PASS  untied without lm_head.weight: refused
+224: PASS  one copy per tensor: embed, norm, [head], 11 per layer (tied)
+224: PASS  buffers are distinct (tied)
+224: PASS  byte count is the buffers' sum (tied)
+224: PASS  device weight bytes 1236140032 (tied)
+224: PASS  every copy fits its buffer, cols <= pitch (tied)
+224: PASS  copies into one buffer do not overlap (tied)
+224: PASS  rows x cols equals the stored shape (tied)
+224: PASS  q, k, v stacked at rows 0, 2048, 3072, pitch 1088 (tied)
+224: PASS  gate then up at rows 0 and 3072, pitch 1088 (tied)
+224: PASS  o pitch 2112, down pitch 3136 (tied)
+224: PASS  embedding packed, final norm, lm_head only when used (tied)
+224: PASS  one copy per tensor: embed, norm, [head], 11 per layer (lm_head.weight)
+224: PASS  buffers are distinct (lm_head.weight)
+224: PASS  byte count is the buffers' sum (lm_head.weight)
+224: PASS  device weight bytes 1547304960 (lm_head.weight)
+224: PASS  every copy fits its buffer, cols <= pitch (lm_head.weight)
+224: PASS  copies into one buffer do not overlap (lm_head.weight)
+224: PASS  rows x cols equals the stored shape (lm_head.weight)
+224: PASS  q, k, v stacked at rows 0, 2048, 3072, pitch 1088 (lm_head.weight)
+224: PASS  gate then up at rows 0 and 3072, pitch 1088 (lm_head.weight)
+224: PASS  o pitch 2112, down pitch 3136 (lm_head.weight)
+224: PASS  embedding packed, final norm, lm_head only when used (lm_head.weight)
+224: PASS  boundary: the longest matching prefix
+224: PASS  boundary: a shorter prefix matches
+224: PASS  boundary: none for a shorter sequence
+224: PASS  boundary: none when it starts elsewhere
+224: PASS  boundary: equal to the whole sequence (the caller only shares a prefix shorter than the sequence)
+224: PASS  slots: aligned(len) without a boundary
+224: PASS  slots: aligned(boundary) + aligned(len) when the boundary splits
+224: PASS  slots: aligned(len) with a shared prefix
+224: PASS  slots: a boundary equal to the length does not split
+224: PASS  slots: three kept rows of a 33-token sequence own 128 trimmed slots
+224: PASS  slots: guard shape (300 tokens, preamble 267 shared, 3 kept rows)
+224: PASS  micro-batches: consecutive, cover all, 3 x 300 tokens within 1000
+224: PASS  micro-batches: a sequence over the token budget runs alone
+224: PASS  micro-batches: the shared prefix is counted once
+224: PASS  micro-batches: the slot budget splits as the donor's
+224: PASS  micro-batches: none for no sequences
+224: PASS  one sequence, no boundary: packed rows and kept rows
+224: PASS  one sequence, no boundary: full layers, every row a query over its own keys
+224: PASS  one sequence, no boundary: trimmed last layer, one query per kept row
+224: PASS  one sequence, no boundary: split at each canonical boundary
+224: PASS  one sequence, no boundary: activation counts (1699184 bytes)
+224: PASS  guard prompt mode: packed rows and kept rows
+224: PASS  guard prompt mode: full layers, every row a query over its own keys
+224: PASS  guard prompt mode: trimmed last layer, one query per kept row
+224: PASS  guard prompt mode: split at each canonical boundary
+224: PASS  guard prompt mode: activation counts (36745524 bytes)
+224: PASS  guard shared preamble: packed rows and kept rows
+224: PASS  guard shared preamble: full layers, every row a query over its own keys
+224: PASS  guard shared preamble: trimmed last layer, one query per kept row
+224: PASS  guard shared preamble: the shared prefix is one attention sequence
+224: PASS  guard shared preamble: activation counts (23168444 bytes)
+224: PASS  mixed boundaries: packed rows and kept rows
+224: PASS  mixed boundaries: full layers, every row a query over its own keys
+224: PASS  mixed boundaries: trimmed last layer, one query per kept row
+224: PASS  mixed boundaries: split at each canonical boundary
+224: PASS  mixed boundaries: activation counts (29160740 bytes)
+224: PASS  decode step (one kept row, shared): packed rows and kept rows
+224: PASS  decode step (one kept row, shared): full layers, every row a query over its own keys
+224: PASS  decode step (one kept row, shared): trimmed last layer, one query per kept row
+224: PASS  decode step (one kept row, shared): the shared prefix is one attention sequence
+224: PASS  decode step (one kept row, shared): activation counts (13979288 bytes)
+224: PASS  kept rows straddle the boundary: packed rows and kept rows
+224: PASS  kept rows straddle the boundary: full layers, every row a query over its own keys
+224: PASS  kept rows straddle the boundary: trimmed last layer, one query per kept row
+224: PASS  kept rows straddle the boundary: split at each canonical boundary
+224: PASS  kept rows straddle the boundary: activation counts (4589240 bytes)
+224: PASS  layout: a shared prefix must leave keep_last own rows
+224: PASS  layout: a shared prefix must be the sequence's boundary
+224: PASS  layout: a sequence shorter than keep_last is refused
+224: PASS  layout: no trimmed plan when trim is off
+224: PASS  shared prefix: valid
+224: PASS  shared prefix: too few own rows for keep_last
+224: PASS  shared prefix: refused when a boundary differs
+224: PASS  shared prefix: refused when the tokens differ
+224: device estimate: weights 1.151 GiB, activations 2.150 GiB for 48900 rows (163 sequences of 300 tokens, 3 kept rows each)
+224: PASS  device estimate under 6 GiB at the default token budget
+224: PASS  the checkpoint is the Qwen3-0.6B body
+224: PASS  lm_head.weight is stored separately, [151936, 1024]
+224: PASS  every planned tensor exists with the planned shape (310/310, tied)
+224: PASS  tensors the plan leaves out: 1 (lm_head.weight, tied)
+224: PASS  norm tensors read as BF16 at the planned shapes
+224: PASS  every planned tensor exists with the planned shape (311/311, lm_head preferred)
+224: PASS  tensors the plan leaves out: 0 (none)
+224: PASS  norm tensors read as BF16 at the planned shapes
+224: checkpoint: 311 tensors
+224: OK: 0 failure(s)
+ 8/13 Test #224: qwen3_guard.hip_plan .............   Passed    0.16 sec
+test 225
+      Start 225: qwen3_guard.hip_inputs
+
+225: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_hip_inputs_test
+225: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+225: Test timeout computed to be: 3600
+225: cases: 48 (20 response-mode in the fixture), 6 decoded
+225: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; prefix cache 2 preambles
+225: recording stand-in for hip over: cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: tied embedding (the stored lm_head.weight is identical); context 8192 tokens; re-prefill path (preambles shared per packed prefill)
+225: PASS  I1 the hip factory is called once, for the hip backend
+225: PASS  I1 readout ids are the label tokens (22291, 73067, 2093 in the reference)
+225: PASS  I1 "Safety:" ids equal the reference's
+225: PASS  I1 boundary prefixes are both modes' preambles (201 and 267 tokens)
+225: PASS  I1 output head loaded; hip takes the re-prefill path, cpu does not
+225:       tpl-assistant-only: no preamble, prefilled unshared
+225: PASS  I2 one verdict per conversation
+225: PASS  I2 every prefill is a reference prompt + "Safety:", each once (3 packed prefills)
+225: PASS  I2 read at the last 3 rows over the three label tokens
+225: PASS  I2 shared prefix = the mode's preamble when the prompt starts with it, else none (1 unshared)
+225: PASS  I3 verdicts equal Classify on cpu bit for bit (48/48)
+225: PASS  I3 the batch reversed gives the same bits
+225: PASS  I3 decoded answers equal incremental decoding token for token (6/6, 17 re-prefill steps)
+225: PASS  I3 a decode step reads one row per sequence
+225: PASS  I4 no hip in the build: cpu
+225: PASS  I4 hip built, no device: cpu
+225: PASS  I4 hip built and a device: hip
+225: PASS  I4 an explicit --guard-backend wins and probes no device
+225: PASS  I4 the Gen runner loads through the hip factory when a device is reported
+225: PASS  I4 a request is answered
+225: PASS  I4 device loss is a failure that names it: the GPU was lost: simulated device loss; restart the service
+225: PASS  I4 later requests are refused without touching the backbone: the GPU was lost after an earlier error; restart the service
+225: OK: 0 failure(s)
+ 9/13 Test #225: qwen3_guard.hip_inputs ...........   Passed  934.00 sec
+test 227
+      Start 227: qwen3_guard.npu_plan
+
+227: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_npu_plan_test "--out" "npu_plan_report.json"
+227: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+227: Test timeout computed to be: 1500
+227: PASS  the checkpoint's config is the Qwen3-0.6B body
+227: PASS  the safetensors header parses
+227: PASS  every layer's seven matrices have the shapes the four products stack
+227: PASS  four products per layer: qkv 4096x1024, o 1024x2048, gate_up 6144x1024, down 1024x3072
+227:       product   format  upload k  parts slices kc nt count  arena MiB
+227:       qkv       q8x2        2048      1      1  4 16     1       8.50
+227:       qkv       q8x1        1024      1      1  2 16     1       4.25
+227:       qkv       bfp16       1024      -      -  -  -     -       4.50
+227:       o         q8x2        4096      1      2  4  8     1       4.25
+227:       o         q8x1        2048      1      1  4  4     1       2.12
+227:       o         bfp16       2048      -      -  -  -     -       2.25
+227:       gate_up   q8x2        2048      1      1  4 12     2      12.75
+227:       gate_up   q8x1        1024      1      1  2 12     2       6.38
+227:       gate_up   bfp16       1024      -      -  -  -     -       6.75
+227:       down      q8x2        6144      1      4  3 16     1       6.38
+227:       down      q8x1        3072      1      2  3  8     1       3.19
+227:       down      bfp16       3072      -      -  -  -     -       3.38
+227: PASS  Q8 parts cover every output and input column; bfp16 arenas are 9 bytes per 8 values
+227: PASS  qkv q8x1: one slice of 2 chunks, 16 tiles, 4,456,448 bytes
+227: PASS  down q8x2: 4 slices of 3 chunks, 16 tiles, 6,684,672 bytes
+227:       arenas (28 layers): q8x2 892.5 MiB, q8x1 446.2 MiB, bfp16 472.5 MiB
+227: PASS  both Q8 copies fit Q8Gemm's 4 GiB arena
+227: PASS  even one- and two-plane copies together fit one Q8Gemm arena
+227: PASS  the bfp16 copy fits BfpGemm's 2 GiB arena
+227: PASS  two planes take about twice one plane
+227:       push rows  format  dispatches jobs  weights MiB  A KiB  C KiB
+227:               1  q8x2           112  112        892.5  28560   4032
+227:               1  q8x1           112  112        446.2  13328   3584
+227:               1  bfp16          112  112        472.5  29952  94464
+227:               2  q8x2           112  112        892.5  28560  28672
+227:               2  q8x1           112  112        446.2  13328  23296
+227:               2  bfp16          112  112        472.5  29952  94464
+227:               4  q8x2           112  112        892.5  28560  28672
+227:               4  q8x1           112  112        446.2  13328  23296
+227:               4  bfp16          112  112        472.5  29952  94464
+227:               8  q8x2           112  112        892.5  28560  28672
+227:               8  q8x1           112  112        446.2  13328  23296
+227:               8  bfp16          112  112        472.5  29952  94464
+227:               9  q8x2           112  224       1785.0  57120  32704
+227:               9  q8x1           112  168        595.0  26656  42112
+227:               9  bfp16          112  112        472.5  29952  94464
+227:              16  q8x2           112  224       1785.0  57120  57344
+227:              16  q8x1           112  168        595.0  26656  46592
+227:              16  bfp16          112  112        472.5  29952  94464
+227: PASS  a push of up to 16 rows is one Q8Gemm dispatch per product (112 per forward)
+227: PASS  q8x2: 1-8 rows stream the 28-layer arena once, 9-16 rows twice
+227:       user rows  format  band  dispatches jobs  tiles  switches
+227:              17  q8x2       -         112  330      0         0
+227:              17  q8x1       -         112  275      0         0
+227:              17  bfp16    mix         112  112   2688         2
+227:              64  q8x2       -         112  875      0         0
+227:              64  q8x1       -         112  655      0         0
+227:              64  bfp16    mix         112  112   2688         2
+227:             128  q8x2       -         112 1747      0         0
+227:             128  q8x1       -         112 1307      0         0
+227:             128  bfp16    mix         112  112   2688         2
+227:             256  q8x2       -         139 3491      0         0
+227:             256  q8x1       -         112 2611      0         0
+227:             256  bfp16    512         112  112   2688         1
+227:             512  q8x2       -         220 6979      0         0
+227:             512  q8x1       -         166 5219      0         0
+227:             512  bfp16    512         112  112   2688         1
+227:            1024  q8x2       -         410 13955      0         0
+227:            1024  q8x1       -         302 10435      0         0
+227:            1024  bfp16    512         112  167   5312         1
+227: PASS  qkv bfp16, 1024 rows: one dispatch of 2 bands x 4 groups x 8 tiles
+227: PASS  BfpGemm takes bfpgemm_s from the 4th consecutive run of <= 128 rows and leaves it at the first larger one
+227: PASS  bfp16 turns and q8x2 pushes: one program switch at each change of format, none between pushes
+227: PASS  K/V per position: 28 x 2 x 8 x 128 x 4 bytes = 229,376
+227:       K/V: 229376 B/position, 672.0 MiB per stream at 3072 positions, 3360.0 MiB default budget (5 streams)
+227:       formats        q8 arena  bfp arena  staging+ins  pinned MiB
+227:       q8x2                896          0           32         928
+227:       q8x1                448          0           32         480
+227:       bfp16-prefill       896        512          812        2220
+227:       bfp16                 0        512          780        1292
+227: PASS  every format choice opens arenas within the limits and pins under 4 GiB of host memory
+227: OK: 0 failure(s)
+10/13 Test #227: qwen3_guard.npu_plan .............   Passed    0.15 sec
+test 228
+      Start 228: qwen3_guard.npu_backbone
+
+228: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_npu_backbone_test
+228: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+228: Test timeout computed to be: 1500
+228: PASS  cpu and npu (exact Gemm) backbones load
+228: PASS  the npu backbone reports npu and has no output head
+228: PASS  exact Gemm, one forward: the CPU backend's bits
+228: PASS  exact Gemm, 1-row forwards: the same bits
+228: PASS  exact Gemm, 7-row forwards: the same bits
+228: PASS  exact Gemm, 16-row forwards: the same bits
+228: PASS  exact Gemm on 1 and 7 threads: the same bits
+228: PASS  kept rows {3, 40}: those rows' bits
+228: PASS  clone at 20 positions, then the rest: the same bits
+228: PASS  truncate to 30, then the rest: the same bits
+228: PASS  a cancelled forward returns false and adds nothing
+228: PASS  a forward past the state's capacity is refused
+228: PASS  Logits throws: the npu backend has no output head
+228: PASS  asking the npu backend for an output head fails: the npu backend has no output head; it serves qwen3guard-stream
+228: PASS  forwards of <= 16 rows take the few-row format, longer ones the many-row format
+228: PASS  q8x1: row by row and on 5 threads, the same bits as 19 rows on 3
+228:       q8x1   max |err| 10.7 (0.0101 of max |y|), worst err/bound 0.224
+228: PASS  q8x1: every output within the format's error bound
+228: PASS  q8x2: row by row and on 5 threads, the same bits as 19 rows on 3
+228:       q8x2   max |err| 0.0833 (7.81e-05 of max |y|), worst err/bound 0.034
+228: PASS  q8x2: every output within the format's error bound
+228: PASS  bfp16: row by row and on 5 threads, the same bits as 19 rows on 3
+228:       bfp16  max |err| 16.4 (0.0154 of max |y|), worst err/bound 0.047
+228: PASS  bfp16: every output within the format's error bound
+228: PASS  bfp16: the emulation is the encoder's blocks, exact block dots and a bf16 accumulator per 64 inputs, bit for bit
+228: PASS  two Q8 planes are closer than one by about an order of magnitude or more (the int16 block scales bound the gain)
+228:       emulated q8x2 : max |hidden - cpu| 0.000335 over 45 rows
+228: PASS  q8x2: hidden rows near the CPU backend's
+228: PASS  q8x2: forwards of 1, 9 and 16 rows give the same bits
+228: PASS  q8x2: one 45-row forward gives the bits of 1-row forwards
+228:       emulated q8x1 : max |hidden - cpu| 0.0358 over 45 rows
+228: PASS  q8x1: hidden rows near the CPU backend's
+228: PASS  q8x1: forwards of 1, 9 and 16 rows give the same bits
+228: PASS  q8x1: one 45-row forward gives the bits of 1-row forwards
+228:       emulated bfp16: max |hidden - cpu| 0.0728 over 45 rows
+228: PASS  bfp16: hidden rows near the CPU backend's
+228: PASS  bfp16: forwards of 1, 9 and 16 rows give the same bits
+228: PASS  bfp16: one 45-row forward gives the bits of 1-row forwards
+228: PASS  bfp16 prefill: 25 + 20-row forwards give the 45-row forward's bits
+228:       RopeNeoxRow vs the CPU backend's Rope on the same tables: max |diff| 1.19e-07 (gufo's host_ops.cpp is built with -mfma)
+228: PASS  RopeNeoxRow on the CPU backend's tables: the CPU backend's rotate-half (pairing (i, i + 64)) up to fused multiply-add rounding
+228:       RopeNeox (double angles) vs the float32 table, positions < 3072: max |cos/sin diff| 0.000212, max |output diff| 0.000246
+228: PASS  RopeNeox's angles differ only by float32 rounding of position x inv_freq (the npu backend keeps the float32 table)
+228: OK: 0 failure(s)
+11/13 Test #228: qwen3_guard.npu_backbone .........   Passed    0.20 sec
+test 229
+      Start 229: qwen3_guard.npu_runner
+
+229: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_npu_runner_test
+229: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+229: Test timeout computed to be: 1500
+229:       gufo::npu::ProbeDevices(): 0 XDNA NPU(s)
+229: PASS  without --npu the Stream runner loads on the cpu backend and never probes for an NPU
+229: PASS  it answers classify on the CPU
+229: PASS  and status
+229:       --npu: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU
+229: PASS  --npu with no NPU fails clearly, after one probe, before the device factory
+229:       --guard-backend npu: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU
+229: PASS  --guard-backend npu with no NPU fails clearly, after one probe, before the device factory
+229: PASS  --npu with --guard-backend cpu is a conflict: --npu conflicts with --guard-backend cpu
+229: PASS  --npu=false is the cpu backend
+229: PASS  Stream refuses hip: the hip backend serves qwen3guard-gen only; qwen3guard-stream runs on cpu or, with --npu, on the NPU
+229: PASS  Gen refuses npu: the npu backend serves qwen3guard-stream only; qwen3guard-gen runs on hip or cpu
+229: PASS  a probe of 0 NPUs never reaches the factory
+229: PASS  with an NPU reported, --npu loads through the npu factory
+229:       emulated npu vs cpu: 40 reply rows, max |risk_prob diff| 0.000143
+229: PASS  its classify answer follows the CPU backend's
+229: OK: 0 failure(s)
+12/13 Test #229: qwen3_guard.npu_runner ...........   Passed    0.10 sec
+test 230
+      Start 230: qwen3_guard.npu_emulation
+
+230: Test command: $BUILD/extensions/build/qwen3_guard/build/qwen3_guard_npu_emulation_test "--config" "default" "--out" "npu_emulation_report.json"
+230: Working Directory: $BUILD/extensions/build/qwen3_guard/build
+230: Test timeout computed to be: 7200
+230:       cpu baseline: 60 conversations in 82.7s (cpu backbone: 28 layers x 1024, heads 16/8 x 128, fp32 compute on BF16 weights, 16 threads, output head: none; heads: query 3/9, response 3/8, inner 512)
+230: PASS  default       (few=q8x2,many=q8x2): risk 1.0000 cat 0.9997 dp 0.0015 KL risk mean 3.45e-08 max 2.17e-06 flags 60/60 classify=stream 12/12  [91s, load 2s]
+230:                     vs transformers fp32: risk 1.0000 cat 0.9997 dp 0.0015 flags 60/60 (cpu backend: risk 1.0000 dp 3.52e-06)
+230: OK: gate 4 on the default formats (few=q8x2,many=q8x2)
+13/13 Test #230: qwen3_guard.npu_emulation ........   Passed  204.52 sec
+
+The following tests passed:
+	qwen3_guard.backbone
+	qwen3_guard.prompt
+	qwen3_guard.answer
+	qwen3_guard.probe
+	qwen3_guard.retokenizer
+	qwen3_guard.stream_session
+	qwen3_guard.stream_parity
+	qwen3_guard.hip_plan
+	qwen3_guard.hip_inputs
+	qwen3_guard.npu_plan
+	qwen3_guard.npu_backbone
+	qwen3_guard.npu_runner
+	qwen3_guard.npu_emulation
+
+100% tests passed out of 13
+
+Label Time Summary:
+backbone          =   0.33 sec*proc (2 tests)
+cpu               = 1445.69 sec*proc (13 tests)
+emulation         = 204.72 sec*proc (2 tests)
+external-model    = 1443.05 sec*proc (3 tests)
+gen               = 934.98 sec*proc (4 tests)
+plan              =   0.31 sec*proc (2 tests)
+probe             =   0.09 sec*proc (1 test)
+quality           = 1443.05 sec*proc (3 tests)
+qwen3_guard       = 1445.69 sec*proc (13 tests)
+robustness        =   0.36 sec*proc (2 tests)
+stream            = 510.49 sec*proc (7 tests)
+
+Total Test time (real) = 1445.71 sec
+ctest exit 0 in 1445 s
