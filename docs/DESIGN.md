@@ -10,7 +10,7 @@ One extension, two decision providers, one shared backbone:
 | Provider | Model id | Probe | State |
 |---|---|---|---|
 | `qwen3guard-gen` | `qwen3guard-gen-0.6b` | `architectures` has `Qwen3ForCausalLM`, `model.safetensors` exists, and the chat template in `tokenizer_config.json` contains `<BEGIN SAFETY POLICY>` and `'Safety: Controversial'` | runs on the CPU |
-| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel` and `config.json` has the five head sizes | runs on the CPU (heads, sessions, re-tokenizer); with `--npu` on the XDNA NPU (written, compiled, its number formats emulated on the CPU; never run on an NPU) |
+| `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel` and `config.json` has the five head sizes | runs on the CPU (heads, sessions, re-tokenizer); with `--npu` on the XDNA NPU (measured on an XDNA NPU on 2026-12-13: device bits equal the CPU emulation of its number formats) |
 
 The Gen probe looks at the template text, not the architecture alone, so a
 plain Qwen3 chat model or gufo's own Qwen3-Reranker is never taken for the

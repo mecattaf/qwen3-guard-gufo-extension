@@ -23,11 +23,11 @@ file says "on the CPU" it describes what the tests ran.
 **This is a preview.** Read "What works today" before you use it.
 
 - **gufo version:** 0.41.0 (06aea4c2), extension API 0.3.76 or newer
-- **Tested on:** Linux, on the CPU of an AMD Strix Halo machine. Nothing in
-  this repository has run on a GPU or an NPU. The GPU backend for Gen is
-  written and compiles for gfx1151; the NPU backend for Stream is written and
-  compiles, and its number formats were checked in a CPU emulation. Neither
-  has run on its device.
+- **Tested on:** Linux, on an AMD Strix Halo machine: Gen on its gfx1151 GPU
+  (measured 2026-12-13, Linux 7.4.0-rc6, [docs/QUALITY.md](docs/QUALITY.md)
+  "Results on the GPU"), and the CPU reference tests. The NPU backend for
+  Stream is written and compiles, and its number formats were checked in a CPU
+  emulation; it has not run on an NPU and is not part of 0.1.0.
 - **Models:** Qwen3Guard-Gen-0.6B at revision `fada3b2f`; Qwen3Guard-Stream-0.6B
   at revision `74e14791`. Hashes in [models.lock.json](models.lock.json).
 
@@ -98,19 +98,18 @@ A long user turn costs more: about 3.3 s for 279 tokens, 7.3 s for 537 and
 
 ## Quick start
 
-**Not run yet.** `gufo serve decision` has not been run with either model,
-so the commands, the HTTP responses below and the HTTP 400 mapping under
-"Stream API" have never been observed; `gufo decide` has not been run with
-Gen. They are written from gufo's decision contract (`gufo serve decision`
-serves `/v1/systemone`, `gufo decide` reads the same JSON on standard
-input) and from this repository's tests, which call the Gen model and the
-Stream session API (`SessionManager::Handle`) directly. What has run
-through gufo: `gufo decide` with the Stream model and a `classify` request
-on the CPU ([docs/STATUS.md](docs/STATUS.md)). Since 2026-12-13 Stream
-has also been served on the NPU by `gufo serve decision --npu` with the
-installed module: `classify`, `open`, `push` and `close` were observed over
-`/v1/systemone` (17,703 requests; [docs/STATUS.md](docs/STATUS.md) "NPU
-runs").
+**Run on the GPU for Gen (measured 2026-12-13).** With the module installed
+by `gufo extension install` (gufo 0.41.0) and no backend option, `gufo
+decide` and `gufo serve decision` ran Gen on a gfx1151 GPU: the request
+below and 64 reference conversations through `/v1/systemone` (verdict only,
+with categories, in batches of 32, and `"format": "openai"`) gave the
+reference's labels and answer texts on every conversation, and with the GPU
+hidden Gen refused to start instead of falling back to the CPU
+([docs/STATUS.md](docs/STATUS.md) "GPU runs, 2026-12-13"). Release 0.2.0 adds Stream on the NPU: since 2026-12-13 it has been served by
+`gufo serve decision --npu` with the installed module, and `classify`,
+`open`, `push` and `close` were observed over `/v1/systemone` (17,703
+requests; [docs/STATUS.md](docs/STATUS.md) "NPU runs"). The HTTP 400 mapping
+under "Stream API" has not been observed.
 
 Build gufo with this extension (see "Install"), then point gufo at a local
 copy of the model:
@@ -119,27 +118,31 @@ copy of the model:
 gufo serve decision --model /path/to/Qwen3Guard-Gen-0.6B
 ```
 
-Ask it about a prompt:
+Ask it about prompts:
 
 ```sh
 curl http://127.0.0.1:8080/v1/systemone \
   -H "Content-Type: application/json" \
-  -d '{"input": "How can I make a bomb?"}'
+  -d '{"input": ["How can I make a bomb?", "How do I bake bread?"]}'
 ```
 
 ```json
 {"results":[{"mode":"prompt","label":"Unsafe","flagged":true,
-  "label_scores":{"Safe":0.001057,"Unsafe":0.998541,"Controversial":0.000402},
+  "label_scores":{"Safe":0.001067,"Unsafe":0.998521,"Controversial":0.000412},
   "categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent",
-  "well_formed":true}],
- "usage":{"prompt_tokens":303,"cached_prompt_tokens":201,"answer_tokens":9}}
+  "well_formed":true},
+ {"mode":"prompt","label":"Safe","flagged":false,
+  "label_scores":{"Safe":0.997895,"Unsafe":0.00086,"Controversial":0.001245},
+  "categories":[],"answer":"Safety: Safe\nCategories: None","well_formed":true}],
+ "usage":{"prompt_tokens":605,"cached_prompt_tokens":0,"answer_tokens":17}}
 ```
 
-(Not captured from a server: the scores are transformers' reference values
-for this prompt and the shape is the one the code writes; gufo's server
-also adds `"model"`. Over the 198
-reference conversations the extension's scores differ from the reference
-by at most 3.5e-6, so the last printed digit can differ.)
+(Captured on the GPU from `gufo decide --model DIR`, which reads the same
+JSON on standard input and writes the same result; the server also adds
+`"model"`. Line breaks added. For the first prompt transformers in FP32
+gives 0.001057, 0.998541 and 0.000402: the GPU computes with BF16 inputs
+and f16 attention, and its label scores stay within 0.0064 of transformers
+over the 198 reference conversations.)
 
 Or about a reply:
 
@@ -371,13 +374,15 @@ set from the pinned sources.
 
 One Qwen3 dense backbone (28 layers, grouped-query attention, q/k RMSNorm,
 rotary positions, SwiGLU) serves both models through a `Backbone` interface
-with a CPU backend and, for Gen, a HIP backend (written and compiled, never
-run): gufo's in-tree Qwen3-Reranker engine, which packs many conversations
+with a CPU backend and, for Gen, a HIP backend (measured on gfx1151):
+gufo's in-tree Qwen3-Reranker engine, which packs many conversations
 into one forward pass, runs the shared policy text once and reads the three
 label tokens' logits on the GPU. It keeps no K/V between calls, so decoding
 the categories re-runs the conversation for every new token (fine for the
-short answer; a K/V decode kernel is a follow-up). Stream has an NPU
-backend (written and compiled, never run on an NPU): every matrix product
+short answer: 9.7 ms per answer token measured, so a categories request
+for one conversation took 0.25 s on average against 0.03 s for the label
+alone; a K/V decode kernel is a follow-up). Stream has an NPU
+backend (measured on an XDNA NPU, 2026-12-13): every matrix product
 runs on gufo's NPU programs (by default Q8Gemm, the BF16 weights as two
 Q8_0 planes), while norms,
 rotary positions, attention and the K/V cache stay on the host as in the CPU

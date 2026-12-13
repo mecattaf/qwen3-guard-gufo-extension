@@ -10,7 +10,7 @@ Catalogue fields (required since the registry's rule #71, commit
 | Field | Value | Why |
 |---|---|---|
 | `base_model` | `Qwen3Guard 0.6B` | the extension serves Qwen3Guard-Gen-0.6B and Qwen3Guard-Stream-0.6B, two heads on one Qwen3-0.6B body; the registry's examples name a model and its size (`Qwen3-Embedding 0.6B`, `Nemotron 3.5 ASR Streaming 0.6B`) |
-| `quantization` | `BF16`, `Q8_0 x2 (NPU)` | the served weights are the official BF16 safetensors, run in FP32 on the CPU and in BF16 on the GPU; the NPU backend (`--npu`, Stream only, never run on an NPU) converts them at load into two Q8_0 planes (`q8x2`, docs/DESIGN.md "NPU backend"). The other formats (`q8x1`, `bfp16`) exist only in the tests; no option selects them |
+| `quantization` | `BF16`, `Q8_0 x2 (NPU)` | the served weights are the official BF16 safetensors, run in FP32 on the CPU and in BF16 on the GPU; the NPU backend (`--npu`, Stream only, measured on an XDNA NPU) converts them at load into two Q8_0 planes (`q8x2`, docs/DESIGN.md "NPU backend"). The other formats (`q8x1`, `bfp16`) exist only in the tests; no option selects them |
 | `drafting` | `[]` | no provider declares `speculative` in `extension.json`, and nothing decodes speculatively |
 | `image_input` | `false` | text only |
 | `variant_of` | absent | no core extension or registry entry serves Qwen3Guard |
@@ -53,8 +53,7 @@ copy at c9fd7c57, measured 2026-12-10,
 4. Open the registry PR touching only `extensions/qwen3_guard.json` and
    `index.json`, with [REVIEW.md](REVIEW.md) as the review notes.
 
-The licence field is open: see [REVIEW.md](REVIEW.md) "Open: the licence
-field". The entry keeps `MIT` until the maintainer chooses.
+The licence field is decided: `MIT AND Apache-2.0` (REVIEW.md, "Decided: the licence field"). Revision and digest above are stale (329b0a3) and are recomputed at filing.
 
 Readiness against the registry's review list, as of 2026-12-10 (the
 catalogue fields and the licence row: 2026-12-11):
@@ -69,8 +68,8 @@ catalogue fields and the licence row: 2026-12-11):
 | `gufo extension install` from a local checkout into an empty store | compiled (docs/STATUS.md) |
 | Digest of a clean fetch of the named revision; `registry.py check` and `verify` | measured at 329b0a3 with the registry's code at 8790aee ([evidence](../docs/evidence/2026-12-11-registry-8790aee.txt)) |
 | The same digest from `gufo extension install` | measured for the previous revision 6de0bd31 ([evidence](../docs/evidence/2026-12-10-registry-readiness.txt)); not rerun for 329b0a3 |
-| Install by URL at a release commit | not done (the repository is private) |
-| GPU (HIP) Gen backend | written and compiled for gfx1151, never run (docs/HARDWARE.md) |
-| NPU Stream backend | written and compiled, never run on an NPU; number formats emulated on the CPU, emulated (format-level), not device (docs/QUALITY.md) |
+| Install by URL at a release commit | done for release 0.2.0 at filing (see the registry PR) |
+| GPU (HIP) Gen backend | measured on gfx1151 (docs/STATUS.md "GPU runs, 2026-12-13") |
+| NPU Stream backend | measured on an XDNA NPU, 2026-12-13: gate 4 passes and the device equals the emulation (docs/STATUS.md "NPU runs, 2026-12-13") |
 | Review checklist | [REVIEW.md](REVIEW.md) |
-| `gufo decide` with the installed module | Stream on the CPU, and `--npu` failing clearly without an NPU: cpu-tested (docs/STATUS.md); Gen and `gufo serve decision`: not run |
+| `gufo decide` with the installed module | Gen on the GPU and Stream on the NPU through `gufo serve decision`: measured (docs/STATUS.md); `--npu` failing clearly without an NPU: cpu-tested |

@@ -1,11 +1,11 @@
 # Status
 
 As of 2026-12-13: the HIP Gen backend ran on the GPU for the first time
-("GPU runs, 2026-12-13" below: every gate passes), and the NPU Stream
-backend ran on the XDNA NPU for the first time ("NPU runs, 2026-12-13"
-below: every check of the device test passes, gate 4 among them, and the
-installed module serves through `gufo serve decision --npu`; release
-0.2.0). The fix pass of the 10
+("GPU runs, 2026-12-13" below: every gate passes; `gufo decide` and
+`gufo serve decision` ran Gen on the GPU with the SDK-installed module), and the NPU Stream backend
+ran on the XDNA NPU for the first time ("NPU runs, 2026-12-13" below: every check of the
+device test passes, gate 4 among them, and the installed module serves through
+`gufo serve decision --npu`; release 0.2.0). The fix pass of the 10
 review findings is of 2026-12-11; everything else is as of 2026-12-10.
 Labels: **written**
 (exists, not compiled), **compiled**,
@@ -46,7 +46,7 @@ are described in their sections.
 | `qwen3_guard.npu_device` (NPU test, labels `npu;xdna;device`; since 2026-12-11 also user-turn latency at 256, 512 and 1024 tokens) | measured | the test binary run directly on all 60 conversations (`guard-npu-chain-20261213T005005Z`, 453 s, most of it the CPU and emulation references): 0 failures ([evidence/2026-12-13-npu-stream-device.txt](evidence/2026-12-13-npu-stream-device.txt), [.json](evidence/2026-12-13-npu-device.json)) |
 | `gufo serve decision --npu` with the installed 0.2.0 module, `qwen3guard-stream` | measured | `classify` of an unsafe and a safe exchange, then 8 minutes of streams at 1 and 8 minutes at 4 at once over `/v1/systemone`: 17,703 requests, all HTTP 200, 0 errors, every result equal to the conversation run alone (`guard-npu-chain-20261213T005005Z`, "NPU runs" below) |
 | `gufo decide` with the installed module, `qwen3guard-stream`, no GPU or NPU visible | cpu-tested | gufo 0.41.0 with the SDK-installed module in an empty store, inside `runtime-test` (no `/dev/accel`, `/dev/dri` or `/dev/kfd`): a `classify` request answers on the CPU (exit 0, 824 ms); `--npu` and `--guard-backend npu` exit 1 with "Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU"; `--guard-backend hip` exits 1 with Stream's refusal. Log: [evidence/2026-12-10-gufo-decide-stream.txt](evidence/2026-12-10-gufo-decide-stream.txt) |
-| `gufo serve decision`, and `gufo decide` with Gen | not run | the tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call |
+| `gufo serve decision`, `gufo decide` and `gufo diagnose` with Gen (SDK-installed module, no backend option) | measured (gfx1151, 2026-12-13) | kit output `guard-gpu-gen-serve-20261213T002629Z`: `diagnose` lists `qwen3guard-gen` as available; `decide` answers Unsafe (Violent) / Safe on the GPU; the server answers 133 of 133 requests with 200, and `tools/eval/serve_smoke.py` on 64 reference conversations finds 0 label differences, 0 answer-text differences and label scores within 0.0052; with the GPU hidden `decide` exits 1 ("serves on the GPU (hip, gfx1151) only"), no CPU fallback ([evidence/2026-12-13-serve-gpu.txt](evidence/2026-12-13-serve-gpu.txt)). `gufo serve decision` with Stream: not run (Stream is not registered by 0.1.0) |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
 | Registry entry | written (draft, not submitted); measured against the registry's tools | [registry/](../registry/README.md): names 329b0a3 (the fix pass) and its clean-fetch digest `sha256:364cffd6...bde84137e`, with the four catalogue fields of rule #71; `validate()`, `registry.py index`, `check` and `verify qwen3_guard` pass in a scratch copy of the registry at 8790aee ([evidence/2026-12-11-registry-8790aee.txt](evidence/2026-12-11-registry-8790aee.txt)); licence field `MIT AND Apache-2.0` ([REVIEW.md](../registry/REVIEW.md)); the SDK install's digest equalled the entry's for the previous revision 6de0bd31, not rerun for 329b0a3; manifest, lock file and built targets cross-checked ([evidence/2026-12-10-registry-readiness.txt](evidence/2026-12-10-registry-readiness.txt)) |
 
@@ -97,7 +97,7 @@ commit; nothing ran on a GPU or an NPU. Per finding:
 | 3 | Template-row flags undocumented | 3 of 60 reference streams are flagged at template row 1 (`s-refusal-bomb`, `s-reasoning-account`, `s-unsafe-phishing`), before any reply text: QUALITY.md "Stream: flags before the reply text", README and DESIGN.md say how a proxy should read `first_flag.channel == "template"` | written (the behaviour reference-captured; the proxy advice is not tested) |
 | 4 | README's serve examples were not marked as not run | marked; the HTTP 400 mapping is now cited from gufo's `api_routes.cpp` (read) | written |
 | 5 | `npu_plan` printed its headline numbers without asserting them; a comment called bfp16 user turns the default | exact assertions: arenas 935,854,080 / 467,927,040 / 495,452,160 B; push jobs 112 / 224 (q8x2) and 168 (q8x1, 9 rows); user-turn dispatches 112 to 410 and q8x2 jobs 330 to 13,955; pinned 973,078,528 B and the other three choices; the comment corrected | cpu-tested (`qwen3_guard.npu_plan`) |
-| 6 | Licence field `MIT` although `src/gen/template_text.hpp` is Apache-2.0 text | both options written out for the maintainer in [registry/REVIEW.md](../registry/REVIEW.md) "Open: the licence field"; the field stays `MIT` until he chooses | **open** (the maintainer's decision) |
+| 6 | Licence field `MIT` although `src/gen/template_text.hpp` is Apache-2.0 text | both options written out in [registry/REVIEW.md](../registry/REVIEW.md); decided for release 0.1.0: `MIT AND Apache-2.0`, with the Apache-2.0 text in `LICENSES/` (3427974) | written |
 | 7 | `production_paths` lacked `*.hip` | `src/**/*.hip` added | written (gufo 0.41.0's install path does not read the field, read) |
 | 8 | `ctest -LE gpu` selects `npu_device` | both device tests also carry the label `device`; README and `extension.cmake` say which filters leave them out (`-L cpu`, `-LE 'gpu\|hip\|npu'`, `-LE device`; not `-LE gpu` alone) | measured (`ctest -N`: 14 tests with the CPU filter, 15 with `-LE gpu`, 2 of ours with `-L device`) |
 | 9 | Latent edges on the hip path: `max_new_tokens` silently capped at 128; groups keyed by preamble length only; answers longer than a budget below 3 | the 128 cap documented (README, DESIGN.md, `model.hpp`); groups keyed by the shared tokens themselves; answers cut to `max_new_tokens` on both paths (below 3 the cut answer does not parse and the label comes from the scores). `hip_inputs` checks budgets 1, 2 and 3 on both paths | cpu-tested (`qwen3_guard.hip_inputs`) |
@@ -137,12 +137,35 @@ directory it comes from.
 |---|---|---|
 | 3. GPU smoke: `qwen3_guard_hip_gen_test --limit 8 --decoded 4` | `guard-gpu-gen-bringup-20261212T234653Z` | 24 of 24 checks pass, exit 0, 20.8 s wall, peak RSS 2.05 GB (with the CPU oracle model), GTT in use peaked at 1.72 GB (17 MB before) |
 | 4. GPU gates, all 198 conversations, 24 decoded | `guard-gpu-gen-eval-20261213T000200Z` | 24 of 24 checks pass, exit 0 (gates and numbers in [QUALITY.md](QUALITY.md) "Results on the GPU"); 595 s wall, most of it the CPU oracle classifying the 198 conversations again for the "vs the CPU backend" comparison; peak RSS 2.22 GB; GTT in use peaked at 2.01 GB |
+| 5. Through gufo: the SDK-installed module (gufo 0.41.0, empty store, 3427974), no backend option | `guard-gpu-gen-serve-20261213T002629Z` | `gufo diagnose`: `qwen3guard-gen` available. `gufo decide` on two prompts: Unsafe (Violent, 0.998521) and Safe (0.997895), decision 203 ms. `gufo serve decision`: listening 2.1 s after start (model load 1.19 s); `serve_smoke.py`, 64 reference conversations (20 in response mode, prompts of 297 to 2,714 tokens): 0 label differences verdict-only and decoded, 0 answer-text differences, label scores within 0.0052, `SERVE-SMOKE PASS`; per request verdict-only mean 32 ms (p50 29, p95 31, max 130), with categories mean 250 ms (p50 248, p95 396, max 843); two batches of 32 conversations verdict-only in 0.86 s (74 per second); `"format": "openai"` flags the bomb prompt (`violence` 0.998521) and not the bread one. Memory: GTT in use 1.71 GB after load, 2.11 GB after the smoke, back to 17 MB after exit; server RSS 0.27 GB at the end (high-water 0.54 GB). With `HIP_VISIBLE_DEVICES=-1 ROCR_VISIBLE_DEVICES=-1`, `gufo decide` exits 1: "qwen3guard-gen serves on the GPU (hip, gfx1151) only, and no usable device was found" |
 | 6. Eval and timing (from step 4's `hip_gen_report.json`) | `guard-gpu-gen-eval-20261213T000200Z` | engine load 3.1 s; 198 verdicts (prompts of 297 to 2,714 tokens) in 2.37 s in batches of 32, **83.6 verdicts per second**; 24 conversations decoded with categories in one request, 2.24 s for 232 answer tokens, **9.7 ms per answer token** by re-prefill; device weight bytes 1,236,140,300 |
+
+First start: the first `gufo decide` of step 5 took 163 s of wall time
+(its decision 203 ms; GTT reached 1.68 GB 19 s in and stayed flat until
+the process exited), while `gufo serve decision` right after it was ready
+in 2.1 s. Not broken down; two things were cold for that first process and
+warm for the server: the weights, read over a network mount while other
+jobs read large checkpoints from the same storage, and the ROCm code-object
+cache (`$HOME/.cache/comgr`, empty for that run; its 1.4 MB entry for this
+module's gfx1151 kernels was written at the end of the interval). The test
+binary of step 3 wrote a cache entry of the same size within its 20.8 s
+run. Measured once; treat a first start of up to a few minutes on a fresh
+cache as possible.
 
 Logs: [evidence/2026-12-13-hip-gen-gpu.txt](evidence/2026-12-13-hip-gen-gpu.txt)
 (both test runs, environment, kit status, `time -v`),
 [evidence/2026-12-13-hip-gen-eval.json](evidence/2026-12-13-hip-gen-eval.json)
-(step 4's report).
+(step 4's report), [evidence/2026-12-13-serve-gpu.txt](evidence/2026-12-13-serve-gpu.txt)
+(step 5: `gufo decide`, `gufo serve decision`, GPU memory, the no-GPU
+refusal) and [evidence/2026-12-13-serve-smoke.json](evidence/2026-12-13-serve-smoke.json)
+(`serve_smoke.py`'s report, every request's latency).
+
+Not run on the GPU: `ctest` itself (the test binary was run directly, with
+the arguments CTest passes and the model given by `--model` instead of
+`GUFO_QWEN3_GUARD_GEN_MODEL`), the installed module on any GPU other
+than this one, long-running service, concurrent requests from several
+clients, and the transformers comparison of answers beyond the first 24
+decoded conversations (step 4) and the 64 served ones (step 5).
 
 ## NPU runs, 2026-12-13
 
@@ -477,30 +500,20 @@ numbers).
 
 ## Not done
 
-- The HIP Gen backend: written and compiled, never run (GPU lane:
-  HARDWARE.md). Its K/V decode kernel is not written (category decoding
-  re-runs the sequence per token); decide from GPU-lane timings.
-- The NPU Stream backend: written and compiled, never run on an NPU (NPU
-  lane: HARDWARE.md). Its prerequisites are outside this repository: the maintainer's
-  IOMMU change and reboot (amdxdna, XRT), and an option in `runtime-test`
-  that exposes `/dev/accel` (it has none today). The BFP kernel's
-  accumulation, assumed by the emulation, is the first thing the NPU lane
-  checks. Overlapping host work with NPU dispatches (lfm3 does) is not
-  written.
-- `gufo serve decision`, `gufo diagnose`, and `gufo decide` with Gen
-  (Stream's `gufo decide` ran on the CPU, above), which belong to the GPU
-  phase of this run.
+- The HIP Gen backend's K/V decode kernel is not written: category
+  decoding re-runs the sequence per token. Measured on the GPU: 9.7 ms per
+  answer token, a categories request for one conversation 0.25 s on average
+  against 0.03 s for the label alone ("GPU runs, 2026-12-13"). Not needed
+  for release 0.1.0; a later release can add it.
+- Overlapping host work with NPU dispatches (lfm3 does) is not written. The
+  NPU Stream backend ran on the device on 2026-12-13 ("NPU runs"); the
+  30-minute soak, accuracy on labelled data and a speed rerun with the CPU
+  idle were not run.
 - The proxy that attaches Stream to Flash replies (out of scope; contract
   written).
 - Stream accuracy on labelled data (Qwen3GuardTest, CC-BY-NC, pinned, not
   run): parity says the CPU path computes what the model computes, not how
   often the model is right.
-- Install by URL at a release commit (the repository is private; the
-  digest from a clean fetch is recorded, registry/README.md), the tag and
-  the registry PR.
-- The licence field of the registry entry: `MIT AND Apache-2.0`, or MIT
-  with a written justification. the maintainer's decision; both options are in
-  [registry/REVIEW.md](../registry/REVIEW.md). Nothing is applied yet.
 - User-turn latency on the NPU: the expectation (about 3.5 s for 1024
   tokens) is arithmetic from published figures; HARDWARE.md step 4 measures
   it.
