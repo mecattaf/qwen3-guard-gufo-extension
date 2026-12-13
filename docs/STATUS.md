@@ -1,16 +1,20 @@
 # Status
 
-As of 2026-12-11 (the fix pass of the 10 review findings: "Fix pass,
-2026-12-11" below; everything else as of 2026-12-10). Labels: **written**
+As of 2026-12-13: the HIP Gen backend ran on the GPU for the first time
+("GPU runs, 2026-12-13" below: every gate passes). The fix pass of the 10
+review findings is of 2026-12-11; everything else is as of 2026-12-10.
+Labels: **written**
 (exists, not compiled), **compiled**,
 **cpu-tested** (ran on the CPU and passed), **reference-captured**
-(transformers output recorded), **measured**, **assumed**. Nothing here ran
-on a GPU or an NPU; the HIP Gen backend and the NPU Stream backend are
-compiled and have never run on their devices. Numbers from the CPU emulation
+(transformers output recorded), **measured**, **assumed**. Before
+2026-12-13 nothing here ran on a GPU or an NPU; the NPU Stream backend is
+still compiled and has never run on its device (it is not part of release
+0.1.0). Numbers from the CPU emulation
 of the NPU's number formats are labelled **emulated (format-level), not
-device**. All runs were on compute-host (AMD Strix Halo) under
+device**. All CPU runs were on the build host (AMD Strix Halo) under
 `runtime-test` with `HIP_VISIBLE_DEVICES`, `ROCR_VISIBLE_DEVICES` and
-`CUDA_VISIBLE_DEVICES` empty and a 12 GiB memory cap.
+`CUDA_VISIBLE_DEVICES` empty and a 12 GiB memory cap; the GPU runs are
+described in their section.
 
 ## Summary
 
@@ -28,10 +32,10 @@ device**. All runs were on compute-host (AMD Strix Halo) under
 | Stream on the CPU against that reference (gate 3) | cpu-tested | `qwen3_guard.stream_parity`: every gate passes (below) |
 | Stream re-tokenizer | cpu-tested | `qwen3_guard.retokenizer`: 570 texts, every split, a small tokenizer and the Qwen3 tokenizer |
 | Stream heads, sessions, limits, errors (gate 7) | cpu-tested | `qwen3_guard.stream_session` on a synthetic checkpoint |
-| HIP Gen backend (`src/backbone/hip/`, from gufo's qwen3_reranker at 06aea4c2) | written, compiled, not run | in-tree and SDK builds above; never executed (no GPU in this run). Bring-up commands and gates: [HARDWARE.md](HARDWARE.md) |
+| HIP Gen backend (`src/backbone/hip/`, from gufo's qwen3_reranker at 06aea4c2) | measured (gfx1151, 2026-12-13) | every gate H1 to H4 passes on 198 conversations, gates unchanged ("GPU runs, 2026-12-13" below; kit output `guard-gpu-gen-eval-20261213T000200Z`). Bring-up commands and gates: [HARDWARE.md](HARDWARE.md) |
 | HIP planner on the CPU (weights, boundary, micro-batches, packed layout, device bytes) | cpu-tested | `qwen3_guard.hip_plan`: every check passes, with the Gen checkpoint's header (310 of 310 planned tensors with the tied head, 311 of 311 with `lm_head.weight`; `lm_head.weight` stored separately, [151936, 1024]) |
 | Gen re-prefill path (the GPU's path) over the CPU backend | cpu-tested | `qwen3_guard.hip_inputs` on 48 reference conversations (all 20 response-mode ones): the hip factory receives the label tokens (22291, 73067, 2093) as readout ids and both preambles (201 and 267 tokens) as boundaries; every packed prefill is a reference prompt + "Safety:" read at its last 3 rows, the mode's preamble shared (one conversation that opens with an assistant message has none and runs unshared); verdicts bit-identical to `Classify` on the CPU backend (48 of 48, also with the batch reversed); decoded answers token-identical (6 of 6); backend choice and the device-loss refusal of the Gen runner (simulated `DeviceLostError`) |
-| `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151;device`) | compiled, not run | GPU lane only |
+| `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151;device`) | measured | the test binary run directly: 8 conversations (`guard-gpu-gen-bringup-20261212T234653Z`, 21 s) and all 198 (`guard-gpu-gen-eval-20261213T000200Z`, 595 s, most of it the CPU oracle); 0 failures each ([evidence/2026-12-13-hip-gen-gpu.txt](evidence/2026-12-13-hip-gen-gpu.txt)) |
 | NPU Stream backend (`src/backbone/npu/`, from lfm3's NPU backbone at cd7b8514) | written, compiled, not run | in-tree build and SDK install ("NPU Stream backend" below); never executed on an NPU (none on compute-host: `/sys/class/accel` is empty) |
 | NPU host code with an exact FP32 product | cpu-tested | `qwen3_guard.npu_backbone`: the CPU backend's bits for every split, thread count and kept-row set |
 | NPU plan (arenas, dispatches, K/V, pinned memory) from the Stream checkpoint | cpu-tested | `qwen3_guard.npu_plan` with the model: every check passes; numbers in [DESIGN.md](DESIGN.md) "NPU plan" |
@@ -112,6 +116,30 @@ passed in 1141 s, `gen_parity` 306 s, `hip_inputs` 551 s, `stream_parity`
 run on 329b0a3's sources and recorded in the commit after it);
 `qwen3_guard_npu_emulation_test --config all` (QUALITY.md, [evidence/2026-12-11-npu-emulation.txt](evidence/2026-12-11-npu-emulation.txt)).
 Not rerun: the SDK install, `gufo decide`, the transformers references.
+
+## GPU runs, 2026-12-13
+
+Measured on the build host's integrated GPU (AMD Strix Halo, gfx1151),
+Linux 7.4.0-rc6 with `iommu=pt`, gufo v0.41.0 (06aea4c2), this repository's
+in-tree build at 3427974 (test binary SHA-256 `e2b355b7...216d33a352`).
+Each step was one job of the host's GPU job kit: one GPU job at a time,
+the production model unloaded first, `runtime-test --allow-gpu` with only
+the render node and `/dev/kfd`, a 12 GiB need, the kit sampling GTT, VRAM
+and free memory every second and scanning the kernel log afterwards (no
+amdgpu reset, fault or ring timeout in any run). Other jobs used the CPU
+at the time (load average 15 to 21). Each claim names the kit output
+directory it comes from.
+
+| Step ([HARDWARE.md](HARDWARE.md)) | Kit output | Result |
+|---|---|---|
+| 3. GPU smoke: `qwen3_guard_hip_gen_test --limit 8 --decoded 4` | `guard-gpu-gen-bringup-20261212T234653Z` | 24 of 24 checks pass, exit 0, 20.8 s wall, peak RSS 2.05 GB (with the CPU oracle model), GTT in use peaked at 1.72 GB (17 MB before) |
+| 4. GPU gates, all 198 conversations, 24 decoded | `guard-gpu-gen-eval-20261213T000200Z` | 24 of 24 checks pass, exit 0 (gates and numbers in [QUALITY.md](QUALITY.md) "Results on the GPU"); 595 s wall, most of it the CPU oracle classifying the 198 conversations again for the "vs the CPU backend" comparison; peak RSS 2.22 GB; GTT in use peaked at 2.01 GB |
+| 6. Eval and timing (from step 4's `hip_gen_report.json`) | `guard-gpu-gen-eval-20261213T000200Z` | engine load 3.1 s; 198 verdicts (prompts of 297 to 2,714 tokens) in 2.37 s in batches of 32, **83.6 verdicts per second**; 24 conversations decoded with categories in one request, 2.24 s for 232 answer tokens, **9.7 ms per answer token** by re-prefill; device weight bytes 1,236,140,300 |
+
+Logs: [evidence/2026-12-13-hip-gen-gpu.txt](evidence/2026-12-13-hip-gen-gpu.txt)
+(both test runs, environment, kit status, `time -v`),
+[evidence/2026-12-13-hip-gen-eval.json](evidence/2026-12-13-hip-gen-eval.json)
+(step 4's report).
 
 ## Backbone (cpu-tested, synthetic model)
 
@@ -284,16 +312,21 @@ reserved). The real model's memory under 4 full streams was not measured.
   8 to 17 tokens).
 - Reference (transformers, 8 threads): 278 s for the same 198 rows; 5.5 GiB
   peak RSS.
-- The CPU path is not tuned; the HIP backend (compiled, not run) is the
-  fast path. Its speed is unknown until the GPU lane (HARDWARE.md, step 6).
+- The CPU path is not tuned; the HIP backend is the fast path (measured
+  on the GPU below and in "GPU runs, 2026-12-13").
+- GPU (gfx1151, measured 2026-12-13, kit output
+  `guard-gpu-gen-eval-20261213T000200Z`, load average about 18 from other
+  jobs' CPU work): 198 verdicts in 2.37 s in batches of 32, 83.6
+  verdicts per second; 24 conversations decoded with categories in 2.24 s
+  (232 answer tokens, 9.7 ms per answer token, by re-prefill).
 
-## HIP Gen backend (compiled, not run)
+## HIP Gen backend (measured on gfx1151)
 
 - Source: gufo's in-tree `qwen3_reranker` engine and kernels at 06aea4c2,
   copied into `src/backbone/hip/` ([UPSTREAM.md](../UPSTREAM.md) lists every
   donor file with its SHA-256 and changes). Compiled for gfx1151 in-tree and
-  through `gufo extension install` (evidence above). Never executed: no GPU
-  device was visible to any run, and `qwen3_guard.hip_gen` was not started.
+  through `gufo extension install` (evidence above). First executed on
+  2026-12-13 ("GPU runs, 2026-12-13"): every gate passes.
 - Includes (read, checked with grep): only `<gufo/ext/...>` (including
   `safetensors.hpp`, which the donor already used), HIP headers and this
   repository's headers. The donor's private names (`src/models/...`,
@@ -309,11 +342,14 @@ reserved). The real model's memory under 4 full streams was not measured.
   keep the copy exact.
 - Device memory (computed by `qwen3_guard.hip_plan`): weights 1.151 GiB
   (tied head) or 1.441 GiB (with `lm_head.weight`); activations up to about
-  2.15 GiB for a 48,900-row packed forward.
-- Unmeasured, for the GPU lane ([HARDWARE.md](HARDWARE.md)): precision
-  against the gates in [QUALITY.md](QUALITY.md), the exactness guarantees on
-  the device, verdicts per second, and the cost of category decoding by
-  re-prefill (which decides whether a K/V decode kernel is written).
+  2.15 GiB for a 48,900-row packed forward. Measured on the device: the
+  engine reports 1,236,140,300 weight bytes (1.151 GiB, tied head), and the
+  GTT in use peaked at 2.01 GB during the 198-conversation run (17 MB
+  before, kit sample `mem.tsv` of `guard-gpu-gen-eval-20261213T000200Z`).
+- Measured on the device (2026-12-13, [HARDWARE.md](HARDWARE.md) steps 3
+  to 6): precision against the gates in [QUALITY.md](QUALITY.md), the
+  exactness guarantees, verdicts per second and the cost of category
+  decoding by re-prefill ("GPU runs, 2026-12-13").
 
 ## NPU Stream backend (compiled, not run on an NPU)
 

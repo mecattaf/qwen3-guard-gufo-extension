@@ -38,7 +38,7 @@ refuses to start.
 | Part | State |
 |---|---|
 | `qwen3guard-gen-0.6b` on the CPU | works; matches transformers (below) |
-| `qwen3guard-gen-0.6b` on the GPU (HIP, gfx1151) | written and compiled, **never run**: gufo's in-tree `qwen3_reranker` engine and kernels, adapted ([docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run) |
+| `qwen3guard-gen-0.6b` on the GPU (HIP, gfx1151) | works (measured 2026-12-13): gufo's in-tree `qwen3_reranker` engine and kernels, adapted; every GPU gate passes on the 198 reference conversations (below; [docs/QUALITY.md](docs/QUALITY.md) "Results on the GPU") |
 | `qwen3guard-stream-0.6b` on the CPU | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
 | `qwen3guard-stream-0.6b` on the NPU (XDNA, `--npu`) | written and compiled, **never run**: lfm3's NPU backbone on gufo's `Q8Gemm` program (BF16 weights as two Q8_0 planes; `BfpGemm` is wired in but not the default). Its number formats, computed on the CPU, are compared with the CPU backend in [docs/QUALITY.md](docs/QUALITY.md) (emulated (format-level), not device); [docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run |
 | A proxy that attaches Stream to a chat model's replies | not part of this repository; the contract it uses is below |
@@ -55,6 +55,13 @@ from SimpleSafetyTests; see [docs/QUALITY.md](docs/QUALITY.md)). On all
 198 the token ids, the greedy answer text and the parsed categories are
 identical, and the three label scores differ by at most 3.5e-6 (cpu-tested;
 details in [docs/STATUS.md](docs/STATUS.md)).
+
+On the GPU (gfx1151, BF16 weights, f16 attention, FP32 accumulation; measured)
+the same 198 conversations give the same token ids and the same label on
+every conversation; the label-logit margins differ from transformers FP32 by
+0.016 on average and at most 0.055, the label scores by at most 0.0064, and
+the first 24 decoded answers parse to the same safety and categories
+(details and gates in [docs/QUALITY.md](docs/QUALITY.md)).
 
 Stream was compared with the checkpoint's own `stream_moderate_from_ids`
 loop (transformers 4.57.1, FP32) on 60 conversations (3555 rated positions):
@@ -79,8 +86,11 @@ a shared machine (docs/STATUS.md). Stream's parity test rated 60
 conversations in one call each and streamed 108 replies in pieces in 211 s
 on 16 threads (measured); the delay of a single push was not measured. Use
 the CPU path to check results, or where a second's delay does not matter.
-The GPU backend for Gen and the NPU backend for Stream are written and
-compiled but have not run, so their speed is unknown.
+On the GPU (gfx1151, measured on a machine shared with other jobs), Gen gave
+198 verdicts in 2.4 s in batches of 32 (84 verdicts per second) and decoded
+24 answers with categories in 2.2 s (9.7 ms per answer token). The NPU
+backend for Stream is written and compiled but has not run, so its speed is
+unknown.
 
 ## Quick start
 

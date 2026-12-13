@@ -1,24 +1,27 @@
 # Hardware bring-up
 
-As of 2026-12-11. Nothing in this repository has run on a GPU or an NPU. This
-file says how the GPU backend for Qwen3Guard-Gen and the NPU backend for
-Qwen3Guard-Stream are to be run for the first time, and what they must show.
-Labels as in [STATUS.md](STATUS.md).
+As of 2026-12-13. The GPU backend for Qwen3Guard-Gen ran on a gfx1151 GPU
+for the first time on 2026-12-13 and passed every gate below (results:
+[QUALITY.md](QUALITY.md) "Results on the GPU", [STATUS.md](STATUS.md) "GPU
+runs, 2026-12-13"). The NPU backend for Qwen3Guard-Stream has not run on an
+NPU and is not part of release 0.1.0. This file says how each backend is run
+and what it must show. Labels as in [STATUS.md](STATUS.md).
 
-## HIP Gen backend: written, compiled, not run
+## HIP Gen backend: measured on gfx1151
 
 | What | State |
 |---|---|
 | `src/backbone/hip/` (engine, kernels, planner, `Backbone` adapter) | compiled for gfx1151 (in-tree build of gufo v0.41.0; the static library's `.hip_fatbin` holds a `hip-amdgcn-amd-amdhsa--gfx1151` image) |
 | Host planner (`plan.cpp`, `rr_plan.hpp`) | cpu-tested: `qwen3_guard.hip_plan` (every attention key of every plan checked; the weight plan against the Gen checkpoint's header) |
 | Gen's re-prefill path (the path the GPU runs) on the CPU backend | cpu-tested: `qwen3_guard.hip_inputs` (same ids, labels and preambles as the CPU path; verdicts and decoded answers bit-identical to it) |
-| `qwen3_guard.hip_gen` (the GPU test) | compiled, never run |
-| The engine and kernels on a GPU | not run |
+| `qwen3_guard.hip_gen` (the GPU test) | measured: every gate passes on 198 conversations (2026-12-13) |
+| The engine and kernels on a GPU | measured (gfx1151, Linux 7.4.0-rc6): H1 to H4 pass, bit-exact H3 |
 
 Where it comes from: gufo's in-tree Qwen3-Reranker engine at 06aea4c2, the
 same Qwen3-0.6B body in BF16 ([UPSTREAM.md](../UPSTREAM.md) lists every file
 and change). That engine passed its own GPU gates on gfx1151 (donor
-`QUALITY.md`, read, not rerun here). What is new and unproven on a GPU:
+`QUALITY.md`, read, not rerun here). What was new and unproven on a GPU
+before the 2026-12-13 run (each is covered by a gate that passed there):
 
 1. `HeadRowsK`, the readout of chosen vocabulary rows (the donor's yes/no dot
    products, generalized to any row list and any number of rows).
@@ -42,12 +45,12 @@ readout, the other diagnostics from `Logits()` on the returned hidden rows.
 With `categories` (the default), the answer is decoded greedily by
 re-prefill: every step runs prompt + answer so far again for every
 conversation still decoding (at most 128 new tokens), because the engine
-keeps no K/V between calls. Written and unmeasured.
+keeps no K/V between calls. Measured on 2026-12-13: 9.7 ms per answer
+token over 24 conversations decoded together (STATUS.md).
 
 ## Before the first run
 
-- The GPU lane is open (EXEC-RULES / the owner's decision). Until then, do not run
-  anything below.
+- Run on a host where nothing else holds the GPU (one GPU job at a time).
 - Take the lane's GPU lock as that lane's rules say; nothing here defines it.
 - Free memory: the engine holds 1.15 GiB of weights (tied head; 1.44 GiB
   with `lm_head.weight`), plus at most about 2.2 GiB of activations at the

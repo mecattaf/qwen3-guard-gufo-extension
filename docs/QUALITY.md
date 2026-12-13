@@ -136,7 +136,7 @@ rows, the checkpoint's own streaming loop as reference):
 
 | Backend | State |
 |---|---|
-| HIP Gen | written, compiled, not run: no results. Gates below, fixed before the first run |
+| HIP Gen | measured on gfx1151 (2026-12-13): every gate H1 to H4 passes on all 198 conversations, with the gates unchanged from before the first run ("HIP Gen gates" below) |
 | NPU Stream | written, compiled, not run on an NPU; its number formats emulated on the CPU: gate 4 passes with the default formats (below; emulated (format-level), not device) |
 
 ## NPU Stream: number formats, emulated (format-level), not device
@@ -223,10 +223,13 @@ What this does not show: that the NPU computes what its kernel sources say
 product by product, [HARDWARE.md](HARDWARE.md)), the speed, or the behaviour
 beside Flash-Next.
 
-## HIP Gen gates (provisional, not run)
+## HIP Gen gates
 
 `tests/hip_gen_test.cpp` (`qwen3_guard.hip_gen`, labels `gpu;hip;gfx1151`),
 written before any GPU run; the commands are in [HARDWARE.md](HARDWARE.md).
+The first GPU runs (2026-12-13, results below) kept every tolerance as
+written here.
+
 The backend is gufo's qwen3_reranker engine (bf16 GEMM inputs on exact BF16
 weights, f16 Q/K/V/P, fp32 residual, norms and head), so the tolerances are
 that engine's own (donor `QUALITY.md` at 06aea4c2: about twice the worst
@@ -234,9 +237,9 @@ value of a CPU emulation of its precision; it measured mean 0.015 to 0.018
 and max 0.10 against FP32). They apply to the label-logit margins
 `l_Unsafe - l_Safe` and `l_Controversial - l_Safe`, as the donor's apply to
 `l_yes - l_no`, against the transformers FP32 reference and against the CPU
-backend (which is within 3.5e-6 of that reference). Provisional: if the first
-run shows they do not fit this model, change them here with the measured
-reason, never silently.
+backend (which is within 3.5e-6 of that reference). They were provisional
+until the first run, to be changed here with the measured reason if they did
+not fit this model; the run passed them as written, so none was changed.
 
 | Gate | Requirement |
 |---|---|
@@ -256,5 +259,32 @@ over the CPU backend: same prompt ids, label tokens and preambles as the CPU
 path, and verdicts and decoded answers bit-identical to it. This says the
 GPU path asks the right question; only the GPU run can say how precisely the
 kernels answer it.
+
+## Results on the GPU (measured, gfx1151)
+
+Measured on 2026-12-13 on an AMD Strix Halo (integrated GPU gfx1151, Linux
+7.4.0-rc6, gufo v0.41.0, this repository at 3427974), one GPU job at a time
+under the host's GPU job kit; the kit output directory of each run is named.
+Log and report: [evidence/2026-12-13-hip-gen-gpu.txt](evidence/2026-12-13-hip-gen-gpu.txt),
+[evidence/2026-12-13-hip-gen-eval.json](evidence/2026-12-13-hip-gen-eval.json).
+
+`qwen3_guard_hip_gen_test` on all 198 conversations, the first 24 decoded
+(kit output `guard-gpu-gen-eval-20261213T000200Z`; the 8-conversation
+first run `guard-gpu-gen-bringup-20261212T234653Z` passed every gate too):
+
+| Gate | Result | Limit |
+|---|---|---|
+| H1 prompt ids | 198 of 198 equal | all |
+| H1 margins vs transformers FP32 | mean 0.0161, p99 0.0544, max 0.0549; the 2 prompts of 1,000+ tokens max 0.0127 | mean ≤ 0.030, p99 ≤ 0.10, max ≤ 0.15, long ≤ 0.10 |
+| H1 margins vs the CPU backend | mean 0.0161, p99 0.0544, max 0.0549; long max 0.0127 | same |
+| H1 label scores | worst difference 0.0064 (both references) | ≤ 0.04 |
+| H1 scored label | 0 differences, 0 excused (both references) | 0 |
+| H2 decoded answers (24) | parsed safety equal and well formed on 24 of 24; categories equal on 24 of 24 | 90 % |
+| H3 exactness | every check bit-identical: repeat, batched = alone, reversed batch, shared preamble = none, device readout = `Logits()`, after a cancelled run, untrimmed last layer, 1,024-token / 4,096-slot budgets | bit-identical |
+| H4 invalid input | wrong shared prefix, too-short sequence and out-of-range id refused as invalid; the engine exact afterwards | all |
+
+No conversation's margin difference exceeded 0.10 (the test prints a note
+for each one that does; there were none). The measured mean, 0.016, is the
+donor engine's own (it measured 0.015 to 0.018 against FP32 on its goldens).
 
 Details, logs and what was not run: [STATUS.md](STATUS.md).
