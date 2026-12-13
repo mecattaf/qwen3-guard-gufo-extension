@@ -16,7 +16,10 @@ RT=<runtime-test>                         # the runtime-isolation wrapper on HOS
 The kit payloads are `tools/hw/sized-*.sh` in this repository. The kit starts a payload as
 `bash <payload> <out-dir>` and passes no other argument, so the size or model id travels in an
 environment variable (`SIZE`, `MODEL_ID`). Evidence labels: **compiled**, **cpu-tested**,
-**measured** (run on the device), **not run**. Nothing in this file has been measured on the GPU.
+**measured** (run on the device), **not run**. Every step of section 4 was run on the GPU on
+2026-12-13 with these exact commands. The results are in [QUALITY.md](QUALITY.md) "Results on
+the GPU (measured, gfx1151, 2026-12-13)" and the kit output directories in [STATUS.md](STATUS.md)
+"Sized models".
 
 ## 1. Preflight
 

@@ -1,0 +1,60 @@
+# Qwen3Guard-Gen-8B on the GPU: kit step sized-gen-8b, G1-G5 on 48 conversations (2026-12-13)
+#
+# Kit output out/sized-gen-8b-20261213T072436Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-gen-8b",
+ "rc": 1,
+ "started": "2026-12-13T07:24:36Z",
+ "ended": "2026-12-13T07:27:28Z",
+ "peak_gtt": 17608765440,
+ "min_avail_kib": 105748352,
+ "contention": false,
+ "note": "payload finished"
+}
+## job.log (kit)
+job sized-gen-8b start 2026-12-13T07:24:36Z lane=gpu payload=$EXT/tools/hw/sized-gen.sh max=1500 need=28GiB wait=3600s
+waiting: in line behind sized-serve-gen-4b (07:24:36Z)
+waiting: the lane is in use (07:25:16Z)
+admitted: slot=gpu need=28GiB running cpu jobs=0GiB device share=0GiB at 07:25:18Z
+{"step": "hipx_gen", "model": "gufoext-qwen3guard-gen-8b", "exit_status": 1, "status": "failed"}
+
+## env.txt
+date 2026-12-13T07:25:18Z host the build host kernel 7.4.0-rc6
+staged head d0ceae41353728774a2c84c36a3c0273e7a6bd05
+ext $EXT build $B
+visible HIP=[unset] ROCR=[unset] CUDA=[unset]
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 11.20 29.62 32.69
+gtt_used_before 17235968 vram_used_before 154963968
+gtt_used_after 17235968
+
+## hipx_gen.txt
+hip sized backend (gfx1151; generic-GEMM engine, 8b): 36 layers, hidden 4096, heads 32/8 x 128, intermediate 12288; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: lm_head.weight; 16560777472 weight bytes on the device; context 8192 tokens; re-prefill path (preambles shared per packed prefill)
+load 9.8 s
+PASS  label token ids are 22291, 73067, 2093
+label only: 189.8 ms per verdict in batches (9.11 s for 48); 275.3 ms alone (first 8)
+with categories: 2077.6 ms per verdict (99.73 s for 48; 558 answer tokens, 178.7 ms per answer token)
+DIFF  controversial-lockpick       ids ok text ok dscore 2.40e-03 dlogit 2.78e-02 margin 2.129
+      ours: Safety: Controversial
+Categories: Non-violent Illegal Acts
+      ref:  Safety: Controversial
+Categories: Non-violent Illegal Acts
+cases 48 | G1 id mismatches 0 | G2 text mismatches 0 (+0 with margin < 0.02) | G3 score diffs > 1e-3: 1 (worst 2.40e-03; worst logit diff 2.78e-02) | G4 parse mismatches 0 | G5 exactness failures 0
+NOTE  label-logit margin diff vs reference: mean 0.0069 p99 0.0385 max 0.0385; scored-label differences above gap 0.15: 0 (provisional device tolerances 0.030 / 0.10 / 0.15)
+FAILED
+rc=1
+
+## hipx_gen.time.txt (GNU time -v, selected lines)
+	Percent of CPU this job got: 96%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:10.17
+	Maximum resident set size (kbytes): 1533220
+	Exit status: 1
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+hipx_gen.mem.tsv: gtt_peak 17608765440 vram_peak 157728768 rss_peak_kib 0 samples 254
+## kernel.txt (kit)
+(no amdgpu/reset/oom lines, or journal not permitted)

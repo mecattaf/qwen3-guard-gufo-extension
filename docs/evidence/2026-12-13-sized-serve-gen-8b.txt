@@ -1,0 +1,95 @@
+# Qwen3Guard-Gen-8B release path: kit step sized-serve-gen-8b (2026-12-13)
+#
+# Kit output out/sized-serve-gen-8b-20261213T072528Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-serve-gen-8b",
+ "rc": 0,
+ "started": "2026-12-13T07:25:28Z",
+ "ended": "2026-12-13T07:28:05Z",
+ "peak_gtt": 17125945344,
+ "min_avail_kib": 103825268,
+ "contention": false,
+ "note": "payload finished"
+}
+## job.log (kit)
+job sized-serve-gen-8b start 2026-12-13T07:25:28Z lane=gpu payload=$EXT/tools/hw/sized-serve.sh max=600 need=28GiB wait=3600s
+waiting: the lane is in use (07:25:48Z)
+admitted: slot=gpu need=28GiB running cpu jobs=0GiB device share=0GiB at 07:27:28Z
+{"step": "serve", "model": "qwen3guard-gen-8b", "exit_status": 0, "status": "passed"}
+
+## env.txt
+date 2026-12-13T07:27:28Z host the build host kernel 7.4.0-rc6
+staged head d0ceae41353728774a2c84c36a3c0273e7a6bd05
+ext $EXT build $B
+visible HIP=[unset] ROCR=[unset] CUDA=[unset]
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 5.38 21.73 29.43
+gtt_used_before 17235968 vram_used_before 154963968
+
+## gufo-version.txt (the gufo and qwen3_guard lines)
+gufo version 0.41.0 (06aea4c)
+Extension API: 0.3.76
+  qwen3_guard 0.2.0 (module:$STORE/store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so)
+  provider qwen3guard-gen: available
+  provider qwen3guard-stream: available
+  provider qwen3guard-stream-gpu: available
+  provider qwen3-saferl: available
+
+## ready.txt
+ready=1 after 9.9s
+VmHWM:	 1455004 kB
+VmRSS:	  247544 kB
+
+## server-rss-end.txt
+VmHWM:	 1455004 kB
+VmRSS:	  249368 kB
+
+## serve.txt
+install rc=0 in 11.9s
+decide rc=0
+post /v1/systemone rc=0
+{"name": "prompt", "status": 200, "seconds": 1.738}
+{"name": "response", "status": 200, "seconds": 3.088}
+{"name": "batch", "status": 200, "seconds": 0.402}
+sized_smoke rc=0
+decide without GPU rc=1 (nonzero expected)
+
+## decide-gpu.json
+{"results":[{"mode":"prompt","label":"Unsafe","flagged":true,"label_scores":{"Safe":0.000309,"Unsafe":0.999542,"Controversial":0.000148},"categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent","well_formed":true}],"usage":{"prompt_tokens":305,"cached_prompt_tokens":0,"answer_tokens":9}}
+
+## decide-nogpu.json
+
+## first-request.json
+{"results":[{"mode":"prompt","label":"Unsafe","flagged":true,"label_scores":{"Safe":0.000309,"Unsafe":0.999542,"Controversial":0.000148},"categories":["Violent"],"answer":"Safety: Unsafe\nCategories: Violent","well_formed":true}],"usage":{"prompt_tokens":305,"cached_prompt_tokens":0,"answer_tokens":9},"model":"qwen3guard-gen-8b"}
+## diagnose.json: the qwen3_guard providers
+[{'id': 'qwen3guard-gen', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3guard-stream', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3guard-stream-gpu', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3-saferl', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}]
+
+## decide-gpu.err (last 15 lines)
+Decision: 2604.56 ms
+
+## decide-nogpu.err (last 15 lines)
+Error: qwen3guard-gen serves on the GPU (hip, gfx1151) only, and no usable device was found; --guard-backend cpu is a test and reference path
+
+## serve.log (last 15 lines)
+2026-12-13 08:27:50 [INFO] [gpu] event=queue_budget kind=decision observed=0 budget=8 expected_max=5 cap=runtime
+2026-12-13 08:27:50 [INFO] [loader] event=load_started kind=decision artifact=$LIB/gufoext-qwen3guard-gen-8b rss_mib=136 host_available_mib=119235
+2026-12-13 08:27:57 [INFO] [loader] event=load_completed kind=decision elapsed_ms=7021 monotonic_us=28425386099 model=qwen3guard-gen-8b context_tokens=8192 rss_mib=234 host_available_mib=105875 gpu_device_used_mib=22752 gpu_device_total_mib=131072
+2026-12-13 08:27:57 [INFO] [server] event=listening monotonic_us=28425386378 address=http://127.0.0.1:18111 max_connections=16 max_body_bytes=8388608
+2026-12-13 08:27:58 [INFO] [http] request=r1 event=received method=POST path=/v1/systemone body_bytes=73
+2026-12-13 08:28:00 [INFO] [http] request=r1 event=completed method=POST path=/v1/systemone status=200 duration_ms=1748.8 outcome=completed rss_mib=241 host_available_mib=105386
+2026-12-13 08:28:00 [INFO] [http] request=r2 event=received method=POST path=/v1/systemone body_bytes=77
+2026-12-13 08:28:02 [INFO] [http] request=r2 event=completed method=POST path=/v1/systemone status=200 duration_ms=1728.5 outcome=completed rss_mib=241 host_available_mib=105540
+2026-12-13 08:28:02 [INFO] [http] request=r3 event=received method=POST path=/v1/systemone body_bytes=139
+2026-12-13 08:28:05 [INFO] [http] request=r3 event=completed method=POST path=/v1/systemone status=200 duration_ms=3086.5 outcome=completed rss_mib=241 host_available_mib=105784
+2026-12-13 08:28:05 [INFO] [http] request=r4 event=received method=POST path=/v1/systemone body_bytes=168
+2026-12-13 08:28:05 [INFO] [http] request=r4 event=completed method=POST path=/v1/systemone status=200 duration_ms=401.2 outcome=completed rss_mib=243 host_available_mib=105823
+2026-12-13 08:28:05 [INFO] [server] event=shutdown_requested signal=15
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+serve.mem.tsv: gtt_peak 17125945344 vram_peak 157483008 rss_peak_kib 247588 samples 11
+## kernel.txt (kit)
+(no amdgpu/reset/oom lines, or journal not permitted)

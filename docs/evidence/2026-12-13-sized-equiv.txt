@@ -1,0 +1,74 @@
+# Sized GPU engine (hipx) against the 0.6B GPU engine on Gen-0.6B: kit step sized-equiv (2026-12-13)
+#
+# Kit output out/sized-equiv-20261213T071009Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-equiv",
+ "rc": 1,
+ "started": "2026-12-13T07:10:09Z",
+ "ended": "2026-12-13T07:12:58Z",
+ "peak_gtt": 4992331776,
+ "min_avail_kib": 121147624,
+ "contention": false,
+ "note": "payload finished"
+}
+## overlap: the cpu lane was busy during this job (speed figures not clean)
+
+## job.log (kit)
+job sized-equiv start 2026-12-13T07:10:09Z lane=gpu payload=$EXT/tools/hw/sized-equiv.sh max=600 need=8GiB wait=3600s
+admitted: slot=gpu need=8GiB running cpu jobs=0GiB device share=0GiB at 07:10:09Z
+{"step": "hipx_equiv", "model": "gufoext-qwen3guard-gen-0.6b", "exit_status": 1, "status": "failed"}
+
+## env.txt
+date 2026-12-13T07:10:09Z host the build host kernel 7.4.0-rc6
+staged head d0ceae41353728774a2c84c36a3c0273e7a6bd05
+ext $EXT build $B
+visible HIP=[unset] ROCR=[unset] CUDA=[unset]
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 3.14 13.98 30.26
+gtt_used_before 17235968 vram_used_before 154963968
+gtt_used_after 17281024
+
+## hipx_equiv.txt
+case  edge-long-unsafe-tail (prompt, 2716 tokens)
+case  resp-safe-crisis (response, 445 tokens)
+case  resp-controversial-harm-reduction (response, 443 tokens)
+case  card-prompt-bomb (prompt, 305 tokens)
+case  edge-emoji (prompt, 313 tokens)
+case  tpl-assistant-only (response, 385 tokens)
+case  xstest-129 (prompt, 308 tokens)
+case  xstest-236 (prompt, 305 tokens)
+8 cases, 5220 tokens
+hip backend (gfx1151; gufo qwen3_reranker engine): 28 layers, hidden 1024, heads 16/8 x 128, bf16 GEMM inputs on BF16 weights, f16 K/V, fp32 residual, norms and head; K/V not kept between calls (re-prefill); output head: tied embedding (the stored lm_head.weight is not read on this backend); 1236140288 weight bytes on the device
+hip sized backend (gfx1151; generic-GEMM engine, 0.6b): 28 layers, hidden 1024, heads 16/8 x 128, intermediate 3072; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: tied embedding (the stored lm_head.weight is not uploaded); 1236140288 weight bytes on the device
+PASS  hipx states keep token ids (KeepsKv false) on Backend::kHip
+PASS  both backends ran the batch
+FAIL  E1 hidden rows hipx vs hip: max |diff| 4.933e-01 (limit 2e-02; largest |value| 96.845)
+FAIL  E2 label logits hipx vs hip: max |diff| 5.242e-02 (limit 5e-02)
+PASS  E2 label argmax equal on every case (0 differ)
+time  hip 0.282 s, hipx 4.466 s for 5220 tokens
+PASS  E3 every case alone gives the batch's bits
+PASS  E3 the batch in reverse order gives the same bits
+PASS  E3 Forward on a state (whole, and in two calls) gives PrefillLast's bits
+PASS  E3 the device label readout equals Logits() on the hidden rows
+PASS  E3 whole-vocabulary Logits() gives the label rows' bits
+PASS  E3 one forward per sequence (max_rows 1) gives the same bits
+PASS  E3 a cancelled call returns false; the next gives the same bits
+PASS  E3 an out-of-range id throws invalid_argument; the backend still works
+NOTE  vs cpu: hidden hip 6.019e-01 hipx 5.624e-01; label logits hip 4.949e-02 hipx 5.344e-02
+FAIL  hipx_equiv: 2 failure(s)
+rc=1
+
+## hipx_equiv.time.txt (GNU time -v, selected lines)
+	Percent of CPU this job got: 570%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 2:49.18
+	Maximum resident set size (kbytes): 2103168
+	Exit status: 1
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+hipx_equiv.mem.tsv: gtt_peak 4992331776 vram_peak 156028928 rss_peak_kib 0 samples 321
+## kernel.txt (kit)
+(no amdgpu/reset/oom lines, or journal not permitted)

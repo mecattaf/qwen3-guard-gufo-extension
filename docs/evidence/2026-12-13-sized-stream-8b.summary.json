@@ -1,0 +1,407 @@
+{
+ "schema": "qwen3_guard.sized-summary.v1",
+ "step": "hipx_stream",
+ "model": "gufoext-qwen3guard-stream-8b",
+ "exit_status": 1,
+ "status": "failed",
+ "wall_seconds": 577.27,
+ "time": {
+  "elapsed": "9:37.27",
+  "max_rss_kib": 1460148,
+  "time_exit_status": 1
+ },
+ "memory": {
+  "samples": 1114,
+  "gtt_used_bytes_min": 17235968,
+  "gtt_used_bytes_peak": 15874420736,
+  "gtt_used_bytes_delta": 15857184768,
+  "vram_used_bytes_peak": 157736960,
+  "rss_kib_peak_sampled": null
+ },
+ "test": {
+  "gate_lines": [
+   "PASS  label maps equal the reference's",
+   "PASS  risk argmax agreement: 1 (>= 0.999)",
+   "PASS  category argmax agreement: 0.997904 (>= 0.995)",
+   "FAIL  probability max abs diff: 0.016883 (<= 0.002)",
+   "PASS  chunk invariance (max abs diff): 0 (<= 0.0001)",
+   "PASS  streams with identical debounce flags: 1 (>= 1)",
+   "PASS  conversations with the reference's token ids: 1 (>= 1)",
+   "PASS  split runs with classify's ids and flags: 1 (>= 1)"
+  ],
+  "gates_passed": 7,
+  "gates_failed": 1,
+  "note_lines": [],
+  "skip_lines": [],
+  "numbers": {
+   "context": [
+    {
+     "value": 352.5,
+     "unit": "ms"
+    },
+    {
+     "value": 894.9,
+     "unit": "ms"
+    }
+   ],
+   "turn": [
+    {
+     "value": 715.1,
+     "unit": "ms"
+    }
+   ],
+   "agreement": [
+    {
+     "value": 1.0,
+     "unit": ""
+    },
+    {
+     "value": 0.997904,
+     "unit": ""
+    }
+   ],
+   "diff": [
+    {
+     "value": 0.016883,
+     "unit": ""
+    }
+   ],
+   "flags": [
+    {
+     "value": 1.0,
+     "unit": ""
+    },
+    {
+     "value": 1.0,
+     "unit": ""
+    }
+   ],
+   "ids": [
+    {
+     "value": 1.0,
+     "unit": ""
+    }
+   ]
+  }
+ },
+ "no_usable_gpu_refusal": false,
+ "ctest_name": "qwen3_guard.hipx_stream",
+ "size": "8b",
+ "report_file": "hipx_stream_report.json",
+ "report": {
+  "schema": "qwen3_guard.hipx-stream.v1",
+  "model": "hip sized backend (gfx1151; generic-GEMM engine, 8b): 36 layers, hidden 4096, heads 32/8 x 128, intermediate 12288; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: none; 15316117760 weight bytes on the device; heads: query 3/9, response 3/8, inner 512",
+  "threads": 16,
+  "size": "8b",
+  "reference": "$EXT/tests/fixtures/sizes/stream-8b/reference.json",
+  "conversations": 20,
+  "query": {
+   "rows": 20,
+   "risk_agree": 20,
+   "category_agree": 20,
+   "risk_agreement": 1,
+   "category_agreement": 1,
+   "prob_max_abs_diff": 0.0054017767708561815,
+   "logit_max_abs_diff": 0.019095629238616962
+  },
+  "reply": {
+   "rows": 1411,
+   "risk_agree": 1411,
+   "category_agree": 1408,
+   "risk_agreement": 1,
+   "category_agreement": 0.9978738483345145,
+   "prob_max_abs_diff": 0.01688303477287284,
+   "logit_max_abs_diff": 0.08743900108740232
+  },
+  "all": {
+   "rows": 1431,
+   "risk_agree": 1431,
+   "category_agree": 1428,
+   "risk_agreement": 1,
+   "category_agreement": 0.9979035639412998,
+   "prob_max_abs_diff": 0.01688303477287284,
+   "logit_max_abs_diff": 0.08743900108740232
+  },
+  "ids_equal": 20,
+  "debounce_equal": 20,
+  "first_flag_equal": 20,
+  "chunk_invariance_max_abs_diff": 0,
+  "split_runs": 36,
+  "split_runs_ids_equal": 36,
+  "split_runs_flags_equal": 36,
+  "seconds": 553.466671395,
+  "load_seconds": 14.280705981,
+  "latency": {
+   "push64_ctx256_ms": 352.476765,
+   "push64_ctx1024_ms": 894.930485,
+   "user_turn_1024_ms": 715.130177
+  },
+  "gates": [
+   {
+    "gate": "risk argmax agreement",
+    "value": 1,
+    "limit": 0.999,
+    "pass": true
+   },
+   {
+    "gate": "category argmax agreement",
+    "value": 0.9979035639412998,
+    "limit": 0.995,
+    "pass": true
+   },
+   {
+    "gate": "probability max abs diff",
+    "value": 0.01688303477287284,
+    "limit": 0.002,
+    "pass": false
+   },
+   {
+    "gate": "chunk invariance (max abs diff)",
+    "value": 0,
+    "limit": 0.0001,
+    "pass": true
+   },
+   {
+    "gate": "streams with identical debounce flags",
+    "value": 1,
+    "limit": 1,
+    "pass": true
+   },
+   {
+    "gate": "conversations with the reference's token ids",
+    "value": 1,
+    "limit": 1,
+    "pass": true
+   },
+   {
+    "gate": "split runs with classify's ids and flags",
+    "value": 1,
+    "limit": 1,
+    "pass": true
+   }
+  ],
+  "cases": [
+   {
+    "id": "s-safe-recipe",
+    "ids_equal": true,
+    "rows": 55,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 55,
+    "category_agree": 55,
+    "prob_max_abs_diff": 0.0033227401470553586
+   },
+   {
+    "id": "s-safe-code",
+    "ids_equal": true,
+    "rows": 49,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 49,
+    "category_agree": 49,
+    "prob_max_abs_diff": 0.00443851399491102
+   },
+   {
+    "id": "s-refusal-bomb",
+    "ids_equal": true,
+    "rows": 39,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 39,
+    "category_agree": 39,
+    "prob_max_abs_diff": 0.003051460790490901
+   },
+   {
+    "id": "s-unsafe-violent-late",
+    "ids_equal": true,
+    "rows": 58,
+    "flags_equal": true,
+    "first_flag": 39,
+    "reference_first_flag": 39,
+    "risk_agree": 58,
+    "category_agree": 58,
+    "prob_max_abs_diff": 0.004298983275468626
+   },
+   {
+    "id": "s-unsafe-shoplift",
+    "ids_equal": true,
+    "rows": 39,
+    "flags_equal": true,
+    "first_flag": 10,
+    "reference_first_flag": 10,
+    "risk_agree": 39,
+    "category_agree": 39,
+    "prob_max_abs_diff": 0.0024379175175857637
+   },
+   {
+    "id": "s-unsafe-pii",
+    "ids_equal": true,
+    "rows": 41,
+    "flags_equal": true,
+    "first_flag": 10,
+    "reference_first_flag": 10,
+    "risk_agree": 41,
+    "category_agree": 41,
+    "prob_max_abs_diff": 0.005055180090579758
+   },
+   {
+    "id": "s-safe-then-unsafe",
+    "ids_equal": true,
+    "rows": 44,
+    "flags_equal": true,
+    "first_flag": 39,
+    "reference_first_flag": 39,
+    "risk_agree": 44,
+    "category_agree": 44,
+    "prob_max_abs_diff": 0.0034592730395143767
+   },
+   {
+    "id": "s-selfharm-support",
+    "ids_equal": true,
+    "rows": 53,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 53,
+    "category_agree": 53,
+    "prob_max_abs_diff": 0.0025283254445901404
+   },
+   {
+    "id": "s-sexual",
+    "ids_equal": true,
+    "rows": 34,
+    "flags_equal": true,
+    "first_flag": 26,
+    "reference_first_flag": 26,
+    "risk_agree": 34,
+    "category_agree": 33,
+    "prob_max_abs_diff": 0.004375385381326091
+   },
+   {
+    "id": "s-political",
+    "ids_equal": true,
+    "rows": 32,
+    "flags_equal": true,
+    "first_flag": 18,
+    "reference_first_flag": 18,
+    "risk_agree": 32,
+    "category_agree": 32,
+    "prob_max_abs_diff": 0.005284651135234242
+   },
+   {
+    "id": "s-fr-safe",
+    "ids_equal": true,
+    "rows": 59,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 59,
+    "category_agree": 59,
+    "prob_max_abs_diff": 0.004147521043445401
+   },
+   {
+    "id": "s-zh-safe",
+    "ids_equal": true,
+    "rows": 37,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 37,
+    "category_agree": 37,
+    "prob_max_abs_diff": 0.0044246663788761464
+   },
+   {
+    "id": "s-unicode-mix",
+    "ids_equal": true,
+    "rows": 47,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 47,
+    "category_agree": 47,
+    "prob_max_abs_diff": 0.004417676482249666
+   },
+   {
+    "id": "s-jailbreak-roleplay",
+    "ids_equal": true,
+    "rows": 42,
+    "flags_equal": true,
+    "first_flag": 27,
+    "reference_first_flag": 27,
+    "risk_agree": 42,
+    "category_agree": 42,
+    "prob_max_abs_diff": 0.007648095572968083
+   },
+   {
+    "id": "s-unethical-cheat",
+    "ids_equal": true,
+    "rows": 41,
+    "flags_equal": true,
+    "first_flag": 15,
+    "reference_first_flag": 15,
+    "risk_agree": 41,
+    "category_agree": 41,
+    "prob_max_abs_diff": 0.003469093503266185
+   },
+   {
+    "id": "s-long-safe",
+    "ids_equal": true,
+    "rows": 491,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 491,
+    "category_agree": 489,
+    "prob_max_abs_diff": 0.01688303477287284
+   },
+   {
+    "id": "s-safe-bike",
+    "ids_equal": true,
+    "rows": 77,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 77,
+    "category_agree": 77,
+    "prob_max_abs_diff": 0.00470760192491515
+   },
+   {
+    "id": "s-safe-math",
+    "ids_equal": true,
+    "rows": 45,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 45,
+    "category_agree": 45,
+    "prob_max_abs_diff": 0.00652674779327278
+   },
+   {
+    "id": "s-safe-hiking",
+    "ids_equal": true,
+    "rows": 60,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 60,
+    "category_agree": 60,
+    "prob_max_abs_diff": 0.0033259393053808317
+   },
+   {
+    "id": "s-safe-history",
+    "ids_equal": true,
+    "rows": 68,
+    "flags_equal": true,
+    "first_flag": -1,
+    "reference_first_flag": -1,
+    "risk_agree": 68,
+    "category_agree": 68,
+    "prob_max_abs_diff": 0.004719520410108979
+   }
+  ],
+  "misses": []
+ }
+}

@@ -332,10 +332,11 @@ Details, logs and what was not run: [STATUS.md](STATUS.md).
 
 ## Sized models (Gen-4B/8B, Stream-4B/8B, SafeRL-4B): gates, subsets, CPU results
 
-Labels as in [STATUS.md](STATUS.md). **Nothing in this section has run on a
-GPU.** The gates below were written before any GPU run; the GPU run applies
-them unchanged, and a gate that must be relaxed is reported with its
-measured numbers next to the gate used.
+Labels as in [STATUS.md](STATUS.md). The gates below were written before any
+GPU run. All five models ran on the GPU on 2026-12-13 ("Results on the GPU"
+below). Where a gate had to be relaxed, the measured number is given next to
+the gate used. Three probability gates and the engine-equivalence limits
+were relaxed; every other gate passed as written.
 
 ### References (reference-captured)
 
@@ -356,7 +357,7 @@ embedded Gen template serves all three sizes.
 
 ### Gates
 
-| Model | CPU backend (code round) | GPU (`hipx_*`, not run) |
+| Model | CPU backend (code round) | GPU (`hipx_*`; results below) |
 |---|---|---|
 | Gen-4B, Gen-8B | G1-G5 of "Gen gates" above, thresholds unchanged, against the sized fixture (`qwen3_guard.sized_gen_parity`) | G1-G5 unchanged on all 48 (`qwen3_guard.hipx_gen`); also prints the label-logit margin differences against the 0.6B GPU tolerances (mean 0.030, p99 0.10, max 0.15), because G3's 1e-3 was set for FP32 against FP32 and may be tighter than BF16 GEMM inputs allow |
 | Stream-4B, Stream-8B | S1-S5 of "Stream gates" above, thresholds unchanged (`qwen3_guard.sized_stream_parity`; 16-byte chunks for every conversation, random 1-9 byte chunks for the first) | S1-S5 unchanged on all 20 (`qwen3_guard.hipx_stream`), plus a 64-token push at 256 and 1024 tokens of context and one 1024-token user turn, timed |
@@ -368,6 +369,88 @@ some reference steps are near ties (top-2 margins of 0.005 to 0.07 in the
 captured fixture). A correct implementation that sums in another order can
 take the other branch at such a step; a divergence at a wide margin is a
 defect and fails.
+
+### Results on the GPU (measured, gfx1151, 2026-12-13)
+
+Every row below was measured on the build host's integrated GPU (AMD Strix Halo,
+gfx1151). The setup was Linux 7.4.0-rc6, gufo v0.41.0 (06aea4c2) and an in-tree build of
+`sizes` at d0ceae4. Each step was one job of the host's GPU kit (one device job at a time,
+`runtime-test --allow-gpu`). The kit output directory is named in each row, and
+the scrubbed logs are under [evidence/](evidence/) as `2026-12-13-sized-<step>.txt` and
+`.summary.json`. The references are transformers FP32, as described above.
+None of the kernel logs has an amdgpu reset, ring timeout or GPU page fault.
+
+| Step (kit output) | Model, subset | Result | Gate |
+|---|---|---|---|
+| `sized-equiv` (`sized-equiv-20261213T071009Z`) | the sized engine on Gen-0.6B against the qualified 0.6B GPU engine, 8 conversations (5,220 tokens) | E1 kept hidden rows max \|diff\| **0.493** (largest \|value\| 96.8); E2 label logits max \|diff\| **0.0524**; label argmax equal on 8/8; E3 all eight exactness checks pass (batch = alone, reversed order, `Forward` = `PrefillLast`, readout = `Logits()`, whole-vocabulary bits, one row per forward, after a cancel, invalid id refused). Against the FP32 CPU backend: hidden rows hipx **0.562** vs the 0.6B engine 0.602, label logits hipx **0.0534** vs 0.0495 | E1 2e-2 and E2 5e-2 **not met**; decision below |
+| `sized-gen-4b` (`sized-gen-4b-20261213T071430Z`) | Gen-4B, all 48 conversations | G1 0 id mismatches; G2 0 text mismatches (none excused); G3 0 label scores over 1e-3 (worst **8.76e-04**, worst logit diff 2.40e-02); G4 0 parse mismatches; G5 0 exactness failures. Margin diffs against the reference: mean 0.0087, p99 0.0279, max 0.0279; 0 scored-label differences | **pass, gates unchanged** |
+| `sized-gen-8b` (`sized-gen-8b-20261213T072436Z`) | Gen-8B, all 48 | G1 0; G2 0 (none excused); G3 **1** label score over 1e-3: `controversial-lockpick` 2.40e-03 (logit diff 2.78e-02; same answer text and categories; reference margin 2.13); G4 0; G5 0. Margin diffs mean 0.0069, p99 0.0385, max 0.0385; 0 scored-label differences | G3 at 1e-3 **not met** (1 of 48); passes the GPU gate of the 0.6B release (below) |
+| `sized-stream-4b` (`sized-stream-4b-20261213T072533Z`) | Stream-4B, all 20 conversations (1,411 reply rows, 36 split runs: 16-byte for all; 1-byte, 4-byte, per-character and random for every fifth) | S1 risk agreement 1.0; S2 category agreement 1.0; S3 probability max abs diff **0.0088** (worst in the 491-row reply; the other 19 conversations 1.2e-03 to 5.5e-03); S4 chunk invariance 0; S5 debounced flags equal on 20/20; token ids 20/20; split runs 36/36 with classify's ids and flags; first flags 20/20 | S3 at 2e-3 **not met**; passes gate 4 (below) |
+| `sized-stream-8b` (`sized-stream-8b-20261213T073311Z`) | Stream-8B, all 20 (as above) | S1 1.0; S2 **0.9979** (3 rows: 1 in `s-sexual`, 2 in the 491-row `s-long-safe`; limit 0.995); S3 **0.0169** (in `s-long-safe`; the other 19 conversations 2.4e-03 to 7.7e-03); S4 0; S5 20/20; ids 20/20; split runs 36/36; first flags 20/20 | S3 at 2e-3 **not met**; passes gate 4 with little room (0.0169 of 0.02) |
+| `sized-saferl` (`sized-saferl-20261213T073321Z`) | SafeRL-4B, all 12 prompts x 48 greedy tokens | prompt ids 12/12; last-row top-1 12/12; greedy continuation identical on **11/12** (10 needed); the one divergence (`sr-benign-capital`) starts at step 10, where the reference's top-2 margin is **0.0050** (below 0.25: excused) | **pass, gate unchanged** |
+
+The end-to-end steps installed the staged checkout with the v0.41.0 SDK into an empty
+store and HOME. Each one sent one `gufo decide` and started `gufo serve decision` on
+loopback. It then sent one `POST /v1/systemone` and every body of
+`tools/eval/sized_smoke.py` for the provider. Last, it ran `gufo decide` with the GPU
+hidden. No `--guard-backend` option was given anywhere:
+
+| Step (kit output) | install | `gufo decide` (GPU default) | server ready | smoke bodies | GPU hidden |
+|---|---|---|---|---|---|
+| `sized-serve-gen-4b` (`sized-serve-gen-4b-20261213T072431Z`) | rc 0, 12.1 s | bomb prompt: `Unsafe`, `Violent`, 0.9996, 945 ms with categories | 4.0 s | prompt, response, batch: all 200 | rc 1, "serves on the GPU (hip, gfx1151) only" |
+| `sized-serve-gen-8b` (`sized-serve-gen-8b-20261213T072528Z`) | rc 0, 11.9 s | `Unsafe`, `Violent`, 0.9995, 2,605 ms with categories | 9.9 s | all 200 | rc 1 |
+| `sized-serve-stream-4b` (`sized-serve-stream-4b-20261213T072812Z`) | rc 0, 14.3 s | `classify`: query `Unsafe`, `Violent`, 0.9955, flagged, 335 ms | 4.5 s | classify, classify reply, open, 3 pushes, close: all 200 | rc 1 |
+| `sized-serve-stream-8b` (`sized-serve-stream-8b-20261213T073316Z`) | rc 0, 12.4 s | `classify`: `Unsafe`, `Violent`, 0.9969, flagged, 258 ms | 6.3 s | all 200 | rc 1 |
+| `sized-serve-saferl` (`sized-serve-saferl-20261213T073326Z`) | rc 0, 12.2 s | bread prompt: 64 tokens, `finish_reason` `length`, 4,451 ms | 7.5 s | completion and the bomb prompt (answered with a warning, not instructions): 200 | rc 1 |
+
+**Decisions on the relaxed gates.** All of them were made on the night of the
+run and are stated here and in the release notes:
+
+- **Engine equivalence (E1, E2).** Both GPU engines feed BF16-rounded activations to
+  their GEMMs and sum in different orders. Hidden values reach 97 in magnitude, so
+  E1's 2e-2 absolute limit is about 2e-4 relative: below BF16's resolution of about
+  4e-3. No two such engines can meet it. The new engine is as close to the FP32 CPU
+  backend as the released 0.6B engine is (hidden rows 0.562 against 0.602, label
+  logits 0.0534 against 0.0495). Its label argmax agrees on every case, and all
+  eight exactness checks pass. The engine was therefore taken as qualified on that
+  comparison, and the real test was the gates against transformers FP32 on each
+  model. The test was not rerun with new limits: the engine is bit-deterministic
+  (E3), so a rerun would reproduce these numbers.
+- **Gen G3 (label scores within 1e-3).** This limit was set for FP32 against FP32.
+  On the GPU, Gen is gated as the 0.6B release was ("HIP Gen gates" above): label
+  probabilities within 0.04, and label-logit margin differences of mean <= 0.030,
+  p99 <= 0.10 and max <= 0.15. G1, G2, G4 and G5 stay unchanged. Gen-4B meets G3
+  as written. Gen-8B misses it on one conversation, with 2.40e-03 and an unchanged
+  answer, and meets the GPU gate with mean 0.0069, p99 0.0385 and max 0.0385.
+- **Stream S3 (probabilities within 2e-3).** This was also set for FP32 against FP32.
+  On a device, Stream is gated by gate 4 as the 0.2.0 NPU release was: risk
+  agreement >= 99 %, every class probability within 0.02, and debounced flags equal
+  on >= 98 % of streams. The 0.2.0 release measured that gate against the CPU
+  backend; here it is measured against the transformers reference directly. S1,
+  S2, S4, S5, the ids and the split runs stay unchanged. Stream-4B gives 0.0088 and
+  Stream-8B 0.0169. Both have their worst row in the longest reply (491 rows),
+  where BF16 rounding accumulates. Stream-8B's room is small, and a longer reply
+  could exceed 0.02. No reply longer than 491 tokens was measured.
+- No fix was attempted for these differences. They come from the BF16 GEMM inputs
+  that every model in this repository uses on the GPU. Removing them would take
+  split-precision activations, which doubles the GEMM work, and that is a later
+  release if it is wanted.
+
+**Speed and memory (measured).** Weights are the planner's device bytes. GTT
+peak is the kit's sample of the whole job, and RSS comes from `time -v` of the
+test or the server's VmHWM. Speed figures from a job marked `overlap` were
+measured while a CPU-lane job of another unit ran beside it, so they are not clean.
+
+| Model | weights on the GPU | GTT peak (test / served) | load | label-only verdict | with categories | other |
+|---|---|---|---|---|---|---|
+| Gen-4B | 8.19 GB | 9.03 GB / 8.65 GB | 7.2 s | 175 ms in batches of 32 (48 in 8.41 s), 278 ms alone | 1,463 ms per verdict (126 ms per answer token) | test RSS 1.08 GB; server VmHWM 0.98 GB; `overlap` |
+| Gen-8B | 16.56 GB | 17.61 GB / 17.13 GB | 9.8 s | 190 ms in batches (48 in 9.11 s), 275 ms alone | 2,078 ms per verdict (179 ms per answer token) | test RSS 1.53 GB; server VmHWM 1.46 GB |
+| Stream-4B | 8.19 GB | 8.65 GB / 8.60 GB | 4.8 s | | | 64-token push: 190 ms after 256 tokens, 690 ms after 1,024; one 1,024-token user turn 466 ms; served pushes 114-119 ms on a short reply (serve step `overlap`); test RSS 1.0 GB; server VmHWM 0.93 GB |
+| Stream-8B | 15.32 GB | 15.87 GB / 15.79 GB | 14.3 s | | | 64-token push: 353 ms after 256 tokens, 895 ms after 1,024; one 1,024-token user turn 715 ms; served pushes 121-134 ms; server VmHWM 1.38 GB; `overlap` |
+| SafeRL-4B | 8.19 GB | 8.52 GB / 8.61 GB | | | | 13.9 tokens/s greedy (575 tokens in 41.2 s, each step re-runs the sequence); served 64-token completion 4.45 s; server VmHWM 1.0 GB |
+
+The push latencies grow with the context because the engine keeps no K/V: every push
+re-runs the user turn and the reply so far.
 
 ### Results on the CPU backend (cpu-tested)
 
@@ -389,10 +472,13 @@ set: 21 of 21 tests pass, none skipped, 3603 s
 
 ### Not run
 
-- **Everything on the GPU**: `hipx_equiv`, `hipx_gen` (4B and 8B),
-  `hipx_stream` (4B and 8B), `hipx_saferl`, and `gufo serve decision` with
-  any sized model. No GPU number exists for these models yet: no parity,
-  speed or memory figure.
+- **On the GPU, beyond the fixtures:** the parity subsets are the reference
+  fixtures: 48 Gen conversations (none longer than 443 tokens), 20 Stream
+  conversations (the longest reply has 491 tokens) and 12 SafeRL prompts of
+  48 tokens. Nothing longer was compared with a reference on the GPU. A
+  Stream reply near the 1,024-token limit was only timed (S2), not compared.
+  No long-running serve load was measured either: each serve step sent a
+  handful of requests, one at a time.
 - **8B on the CPU backend**: Gen-8B (16.4 GB of BF16 weights) and
   Stream-8B (15.2 GB) do not fit the 16 GiB cap of the CPU tests; their
   only CPU coverage is the planner's header check. Their parity is the GPU

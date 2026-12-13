@@ -9,10 +9,10 @@ One extension, four decision providers, one shared backbone:
 
 | Provider | Model ids | Probe | State |
 |---|---|---|---|
-| `qwen3guard-gen` | `qwen3guard-gen-0.6b`, `qwen3guard-gen-4b`, `qwen3guard-gen-8b` | `architectures` has `Qwen3ForCausalLM`, the weights are `model.safetensors` or an index plus shards, the chat template in `tokenizer_config.json` contains `<BEGIN SAFETY POLICY>` and `'Safety: Controversial'`, and the shape is one of the size table's three | 0.6B: measured on the GPU (2026-12-13); 4B: cpu-tested; 8B: compiled, not run |
+| `qwen3guard-gen` | `qwen3guard-gen-0.6b`, `qwen3guard-gen-4b`, `qwen3guard-gen-8b` | `architectures` has `Qwen3ForCausalLM`, the weights are `model.safetensors` or an index plus shards, the chat template in `tokenizer_config.json` contains `<BEGIN SAFETY POLICY>` and `'Safety: Controversial'`, and the shape is one of the size table's three | all three measured on the GPU (2026-12-13) |
 | `qwen3guard-stream` | `qwen3guard-stream-0.6b` | `architectures` has `Qwen3ForGuardModel`, `config.json` has the five head sizes, and the trunk is the 0.6B shape | on the XDNA NPU (measured on 2026-12-13: device bits equal the CPU emulation of its number formats); the CPU backend is a test reference |
-| `qwen3guard-stream-gpu` | `qwen3guard-stream-4b`, `qwen3guard-stream-8b` | as `qwen3guard-stream`, with hidden 2560 or 4096 | 4B: cpu-tested (CPU backend, the trunk the GPU runs); 8B: compiled, not run; nothing run on the GPU |
-| `qwen3-saferl` | `qwen3-4b-saferl` | `Qwen3ForCausalLM`, the 4B shape, no Gen template, and a `README.md` that names `Qwen3-4B-SafeRL` (a directory name is never evidence) | cpu-tested (CPU backend), not run on the GPU |
+| `qwen3guard-stream-gpu` | `qwen3guard-stream-4b`, `qwen3guard-stream-8b` | as `qwen3guard-stream`, with hidden 2560 or 4096 | 4B and 8B measured on the GPU (2026-12-13) |
+| `qwen3-saferl` | `qwen3-4b-saferl` | `Qwen3ForCausalLM`, the 4B shape, no Gen template, and a `README.md` that names `Qwen3-4B-SafeRL` (a directory name is never evidence) | measured on the GPU (2026-12-13) |
 
 The Gen probe looks at the template text, not the architecture alone, so a
 plain Qwen3 chat model or gufo's own Qwen3-Reranker is never taken for the
@@ -66,7 +66,7 @@ extension's pattern (Q8Gemm for up to 16 rows; for longer prompts Q8Gemm by
 default, BfpGemm as lfm3 does available; host ops for norms, RoPE and
 attention): "NPU backend" below.
 
-### HIP backend (written, compiled, not run)
+### HIP backend (measured on gfx1151, 2026-12-13)
 
 `src/backbone/hip/` is adapted from gufo's in-tree Qwen3-Reranker engine at
 06aea4c2 (MIT): the kernels with few changes, the engine with more (the
@@ -258,7 +258,7 @@ allow (gufo's install guide: `LimitMEMLOCK=infinity`):
 | bfp16 user turns, q8x2 pushes | 896 MiB | 512 MiB | 812 MiB | 2220 MiB |
 | bfp16 everywhere | - | 512 MiB | 780 MiB | 1292 MiB |
 
-### Sized GPU backend (`src/backbone/hipx/`; compiled, cpu-tested planner, not run)
+### Sized GPU backend (`src/backbone/hipx/`; measured on gfx1151, 2026-12-13)
 
 Every shape but 0.6B runs on a second GPU engine, the "generic-GEMM"
 engine. `CreateBackbone` with `Backend::kHip` takes the fused 0.6B engine

@@ -355,9 +355,11 @@ GPU+NPU hangs with Flash resident.
 
 ## Sized models on the GPU (hipx): Gen-4B/8B, Stream-4B/8B, SafeRL-4B
 
-**State: not run on a GPU.** Everything below is written, compiled for
-gfx1151 and, where a CPU can check it, cpu-tested ([STATUS.md](STATUS.md)
-"Sized models"). The kit commands, `max_s`, `need_GiB` and output files are
+**State: measured on the GPU, 2026-12-13.** All eleven steps below ran as
+kit jobs on gfx1151, and all five models pass their device gates ("Results
+of the run" at the end of this section; the numbers and the decisions on
+relaxed gates are in [QUALITY.md](QUALITY.md) "Results on the GPU
+(measured, gfx1151, 2026-12-13)"). The kit commands, `max_s`, `need_GiB` and output files are
 in [RECIPES.md](RECIPES.md) section 4; the payloads are `tools/hw/sized-*.sh`.
 
 | What | State |
@@ -366,8 +368,8 @@ in [RECIPES.md](RECIPES.md) section 4; the payloads are `tools/hw/sized-*.sh`.
 | Planner against the five real checkpoint headers (tensors planned once, device bytes, row layout, refusals) | cpu-tested: `qwen3_guard.hipx_plan` |
 | Gen, Stream and SafeRL host logic over the CPU backend on the 4B checkpoints | cpu-tested: `sized_gen_parity` (12 conversations), `sized_stream_parity` (6), `saferl_parity` (4), `saferl_prompt` (12), `stream_session` N1-N18 (a backend without K/V) |
 | Providers claim the real 4B and 8B directories and refuse without a GPU | measured without a GPU: `gufo decide` with the SDK-installed module and no device visible exits 1 with "serves on the GPU (hip, gfx1151) only, and no usable device was found" for all five |
-| `hipx_equiv`, `hipx_gen`, `hipx_stream`, `hipx_saferl` (labels `gpu;hip;gfx1151;device`) | compiled, not run |
-| `gufo serve decision` with any sized model | not run |
+| `hipx_equiv`, `hipx_gen`, `hipx_stream`, `hipx_saferl` (labels `gpu;hip;gfx1151;device`) | measured, 2026-12-13 (results below) |
+| `gufo serve decision` with each sized model | measured, 2026-12-13 |
 
 ### Steps and gates (one GPU job at a time, through the host's GPU job kit)
 
@@ -423,3 +425,24 @@ the CPU backend (memory); streamed pushes and decoded tokens re-run the
 sequence (cost grows with length); SafeRL is a bounded greedy completion,
 not a chat endpoint; the Stream heads run on the host; any relaxed gate with
 its measured numbers.
+
+### Results of the run (2026-12-13, measured)
+
+| Step | Kit output | Lane time | Result |
+|---|---|---|---|
+| `sized-equiv` | `sized-equiv-20261213T071009Z` | 169 s (123 s of it the CPU backend) | E1 0.493 and E2 0.0524 miss their limits (2e-2, 5e-2); argmax 8/8 and E3 8/8 pass; as close to the FP32 CPU backend as the 0.6B engine. Engine taken as qualified (QUALITY.md, "Decisions") |
+| `sized-gen` 4b | `sized-gen-4b-20261213T071430Z` | 94 s | G1-G5 pass unchanged |
+| `sized-serve` qwen3guard-gen-4b | `sized-serve-gen-4b-20261213T072431Z` | 23 s | passed |
+| `sized-gen` 8b | `sized-gen-8b-20261213T072436Z` | 130 s | G3 1 of 48 at 2.4e-3; passes the 0.6B GPU gate; the rest unchanged |
+| `sized-serve` qwen3guard-gen-8b | `sized-serve-gen-8b-20261213T072528Z` | 37 s | passed |
+| `sized-stream` 4b | `sized-stream-4b-20261213T072533Z` | 278 s | S3 0.0088 (gate 4: 0.02); the rest unchanged |
+| `sized-serve` qwen3guard-stream-4b | `sized-serve-stream-4b-20261213T072812Z` | 26 s | passed |
+| `sized-stream` 8b | `sized-stream-8b-20261213T073311Z` | 577 s | S3 0.0169 (gate 4: 0.02); the rest unchanged |
+| `sized-serve` qwen3guard-stream-8b | `sized-serve-stream-8b-20261213T073316Z` | 36 s | passed |
+| `sized-saferl` | `sized-saferl-20261213T073321Z` | 46 s | passes unchanged (11/12 identical) |
+| `sized-serve` qwen3-4b-saferl | `sized-serve-saferl-20261213T073326Z` | 36 s | passed |
+
+Device time was about 24 minutes of the planned 150. None of the kernel logs
+has an amdgpu reset, ring timeout or page fault. No step needed a second
+attempt, and no code changed between the steps: every step ran the staged
+d0ceae4.

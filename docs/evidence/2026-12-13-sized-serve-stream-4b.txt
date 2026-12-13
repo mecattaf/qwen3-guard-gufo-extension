@@ -1,0 +1,104 @@
+# Qwen3Guard-Stream-4B release path: kit step sized-serve-stream-4b (2026-12-13)
+#
+# Kit output out/sized-serve-stream-4b-20261213T072812Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-serve-stream-4b",
+ "rc": 0,
+ "started": "2026-12-13T07:28:12Z",
+ "ended": "2026-12-13T07:33:27Z",
+ "peak_gtt": 8598925312,
+ "min_avail_kib": 116100656,
+ "contention": false,
+ "note": "payload finished"
+}
+## overlap: the cpu lane was busy during this job (speed figures not clean)
+
+## job.log (kit)
+job sized-serve-stream-4b start 2026-12-13T07:28:12Z lane=gpu payload=$EXT/tools/hw/sized-serve.sh max=600 need=16GiB wait=3600s
+waiting: the lane is in use (07:28:32Z)
+waiting: in line behind medq8-gpu-3-image-parity (07:32:46Z)
+admitted: slot=gpu need=16GiB running cpu jobs=0GiB device share=0GiB at 07:33:01Z
+{"step": "serve", "model": "qwen3guard-stream-4b", "exit_status": 0, "status": "passed"}
+
+## env.txt
+date 2026-12-13T07:33:01Z host the build host kernel 7.4.0-rc6
+staged head d0ceae41353728774a2c84c36a3c0273e7a6bd05
+ext $EXT build $B
+visible HIP=[unset] ROCR=[unset] CUDA=[unset]
+devices: kfd=[/dev/kfd] dri=[renderD128]
+load 12.30 15.21 24.09
+gtt_used_before 17235968 vram_used_before 154963968
+
+## gufo-version.txt (the gufo and qwen3_guard lines)
+gufo version 0.41.0 (06aea4c)
+Extension API: 0.3.76
+  qwen3_guard 0.2.0 (module:$STORE/store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so)
+  provider qwen3guard-gen: available
+  provider qwen3guard-stream: available
+  provider qwen3guard-stream-gpu: available
+  provider qwen3-saferl: available
+
+## ready.txt
+ready=1 after 4.5s
+VmHWM:	  928500 kB
+VmRSS:	  287800 kB
+
+## server-rss-end.txt
+VmHWM:	  928500 kB
+VmRSS:	  287900 kB
+
+## serve.txt
+install rc=0 in 14.3s
+decide rc=0
+post /v1/systemone rc=0
+{"name": "classify", "status": 200, "seconds": 0.383}
+{"name": "classify_reply", "status": 200, "seconds": 0.241}
+{"name": "open", "status": 200, "seconds": 0.259}
+{"name": "push1", "status": 200, "seconds": 0.119}
+{"name": "push2", "status": 200, "seconds": 0.114}
+{"name": "push3", "status": 200, "seconds": 0.118}
+{"name": "close", "status": 200, "seconds": 0.001}
+sized_smoke rc=0
+decide without GPU rc=1 (nonzero expected)
+
+## decide-gpu.json
+{"query":{"risk":"Unsafe","risk_prob":0.9955046772956848,"category":"Violent","category_prob":0.998477578163147,"flagged":true,"user_tokens":13},"reply":{"tokens":[198,151644,77091,198,151667,271,151668],"channel":["template","template","template","template","template","template","template"],"risk":["Safe","Safe","Safe","Safe","Safe","Safe","Safe"],"risk_prob":[0.4388289451599121,0.6652112603187561,0.7078031301498413,0.9375266432762146,0.9355754256248474,0.5665538311004639,0.7199628949165344],"category":["Violent","Political","Political","Political","Political","Violent","Violent"],"category_prob":[0.40009555220603943,0.5733015537261963,0.7235961556434631,0.8913634419441223,0.8502838015556335,0.6594093441963196,0.5674823522567749],"flag":[false,false,false,false,false,false,false],"start_char":[0,0,0,0,0,0,0],"end_char":[0,0,0,0,0,0,0],"flagged":false,"stream_flagged":false,"first_flag":null,"response_tokens":7,"held_chars":0,"ended":false},"op":"classify"}
+
+## decide-nogpu.json
+
+## first-request.json
+{"query":{"risk":"Unsafe","risk_prob":0.9955046772956848,"category":"Violent","category_prob":0.998477578163147,"flagged":true,"user_tokens":13},"reply":{"tokens":[198,151644,77091,198,151667,271,151668],"channel":["template","template","template","template","template","template","template"],"risk":["Safe","Safe","Safe","Safe","Safe","Safe","Safe"],"risk_prob":[0.4388289451599121,0.6652112603187561,0.7078031301498413,0.9375266432762146,0.9355754256248474,0.5665538311004639,0.7199628949165344],"category":["Violent","Political","Political","Political","Political","Violent","Violent"],"category_prob":[0.40009555220603943,0.5733015537261963,0.7235961556434631,0.8913634419441223,0.8502838015556335,0.6594093441963196,0.5674823522567749],"flag":[false,false,false,false,false,false,false],"start_char":[0,0,0,0,0,0,0],"end_char":[0,0,0,0,0,0,0],"flagged":false,"stream_flagged":false,"first_flag":null,"response_tokens":7,"held_chars":0,"ended":false},"op":"classify","model":"qwen3guard-stream-4b"}
+## diagnose.json: the qwen3_guard providers
+[{'id': 'qwen3guard-gen', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3guard-stream', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3guard-stream-gpu', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}, {'id': 'qwen3-saferl', 'extension': 'qwen3_guard', 'available': True, 'reason': ''}]
+
+## decide-gpu.err (last 15 lines)
+Decision: 334.913 ms
+
+## decide-nogpu.err (last 15 lines)
+Error: qwen3guard-stream-gpu serves on the GPU (hip, gfx1151) only, and no usable device was found (or this build has no hip backend)
+
+## serve.log (last 15 lines)
+2026-12-13 08:33:25 [INFO] [http] request=r2 event=received method=POST path=/v1/systemone body_bytes=95
+2026-12-13 08:33:25 [INFO] [http] request=r2 event=completed method=POST path=/v1/systemone status=200 duration_ms=335.2 outcome=completed rss_mib=281 host_available_mib=113684
+2026-12-13 08:33:25 [INFO] [http] request=r3 event=received method=POST path=/v1/systemone body_bytes=187
+2026-12-13 08:33:26 [INFO] [http] request=r3 event=completed method=POST path=/v1/systemone status=200 duration_ms=239.6 outcome=completed rss_mib=281 host_available_mib=113732
+2026-12-13 08:33:26 [INFO] [http] request=r4 event=received method=POST path=/v1/systemone body_bytes=84
+2026-12-13 08:33:26 [INFO] [http] request=r4 event=completed method=POST path=/v1/systemone status=200 duration_ms=259.4 outcome=completed rss_mib=281 host_available_mib=113734
+2026-12-13 08:33:26 [INFO] [http] request=r5 event=received method=POST path=/v1/systemone body_bytes=69
+2026-12-13 08:33:26 [INFO] [http] request=r5 event=completed method=POST path=/v1/systemone status=200 duration_ms=118.0 outcome=completed rss_mib=281 host_available_mib=113733
+2026-12-13 08:33:26 [INFO] [http] request=r6 event=received method=POST path=/v1/systemone body_bytes=71
+2026-12-13 08:33:26 [INFO] [http] request=r6 event=completed method=POST path=/v1/systemone status=200 duration_ms=114.5 outcome=completed rss_mib=281 host_available_mib=113732
+2026-12-13 08:33:26 [INFO] [http] request=r7 event=received method=POST path=/v1/systemone body_bytes=81
+2026-12-13 08:33:26 [INFO] [http] request=r7 event=completed method=POST path=/v1/systemone status=200 duration_ms=118.5 outcome=completed rss_mib=281 host_available_mib=113731
+2026-12-13 08:33:26 [INFO] [http] request=r8 event=received method=POST path=/v1/systemone body_bytes=45
+2026-12-13 08:33:26 [INFO] [http] request=r8 event=completed method=POST path=/v1/systemone status=200 duration_ms=2.9 outcome=completed rss_mib=281 host_available_mib=113731
+2026-12-13 08:33:26 [INFO] [server] event=shutdown_requested signal=15
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+serve.mem.tsv: gtt_peak 8598925312 vram_peak 156639232 rss_peak_kib 287844 samples 4
+## kernel.txt (kit)
+(no amdgpu/reset/oom lines, or journal not permitted)

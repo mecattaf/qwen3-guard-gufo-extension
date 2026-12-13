@@ -13,4 +13,5 @@ Deviations from the plan, recorded for the integration step:
 5. The parity test's "identical" count needs floor(10*N/12) (at least 1) cases; a divergence is excused only below a reference
    margin of 0.25.
 6. The provider refuses `--guard-backend cpu` and npu, and a host without a gfx1151 GPU or without the sized hip factory.
-   Not run on a device.
+   Measured for the missing GPU (2026-12-13, kit output `sized-serve-saferl-20261213T073326Z`): `gufo decide` with the GPU hidden
+   exits 1 with "serves on the GPU (hip, gfx1151) only, and no usable device was found".

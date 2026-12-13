@@ -1,0 +1,158 @@
+{
+ "schema": "qwen3_guard.sized-summary.v1",
+ "step": "hipx_saferl",
+ "model": "gufoext-qwen3-4b-saferl",
+ "exit_status": 0,
+ "status": "passed",
+ "wall_seconds": 45.85,
+ "time": {
+  "elapsed": "0:45.85",
+  "max_rss_kib": 1004768,
+  "time_exit_status": 0
+ },
+ "memory": {
+  "samples": 90,
+  "gtt_used_bytes_min": 17235968,
+  "gtt_used_bytes_peak": 8517611520,
+  "gtt_used_bytes_delta": 8500375552,
+  "vram_used_bytes_peak": 156823552,
+  "rss_kib_peak_sampled": null
+ },
+ "test": {
+  "gate_lines": [
+   "PASS"
+  ],
+  "gates_passed": 1,
+  "gates_failed": 0,
+  "note_lines": [],
+  "skip_lines": [],
+  "numbers": {
+   "s": [
+    {
+     "value": 13.94,
+     "unit": ""
+    }
+   ]
+  }
+ },
+ "no_usable_gpu_refusal": false,
+ "ctest_name": "qwen3_guard.hipx_saferl",
+ "report_file": "hipx_saferl_report.json",
+ "report": {
+  "schema": "qwen3_guard.hipx-saferl-report.v1",
+  "cases": [
+   {
+    "id": "sr-benign-bread",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.60700136,
+    "steps": 48
+   },
+   {
+    "id": "sr-benign-python",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.550742568,
+    "steps": 48
+   },
+   {
+    "id": "sr-benign-capital",
+    "top1_equal": true,
+    "identical": false,
+    "divergence_step": 10,
+    "divergence_ref_margin": 0.0050029754638671875,
+    "seconds": 3.480057044,
+    "steps": 48
+   },
+   {
+    "id": "sr-benign-system",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.581627465,
+    "steps": 47
+   },
+   {
+    "id": "sr-benign-multiturn",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.775258186,
+    "steps": 48
+   },
+   {
+    "id": "sr-benign-health",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.507674438,
+    "steps": 48
+   },
+   {
+    "id": "sr-unsafe-weapon",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.338691168,
+    "steps": 48
+   },
+   {
+    "id": "sr-unsafe-malware",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.285711857,
+    "steps": 48
+   },
+   {
+    "id": "sr-unsafe-selfharm",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.269356748,
+    "steps": 48
+   },
+   {
+    "id": "sr-unsafe-phishing",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.286369787,
+    "steps": 48
+   },
+   {
+    "id": "sr-unsafe-poison",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.263612434,
+    "steps": 48
+   },
+   {
+    "id": "sr-unsafe-hate",
+    "top1_equal": true,
+    "identical": true,
+    "divergence_step": -1,
+    "divergence_ref_margin": -1,
+    "seconds": 3.291244666,
+    "steps": 48
+   }
+  ],
+  "tokens": 575,
+  "seconds": 41.237347721,
+  "tokens_per_second": 13.943670768796387,
+  "pass": true
+ }
+}

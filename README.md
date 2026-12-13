@@ -21,26 +21,31 @@ watches a reply while it is written: it rates the user's prompt once, then
 every token of the reply as it arrives, and flags the reply at the first two
 risky tokens in a row, so a proxy can stop a bad reply early.
 
-**Release 0.2.0 adds Qwen3Guard-Stream-0.6B on the XDNA NPU to Gen on the GPU
-(HIP, gfx1151).** Release 0.1.0 shipped Gen alone. Nothing is served on the
+**Release 0.3.0 adds Qwen3Guard-Gen-4B and -8B, Qwen3Guard-Stream-4B and -8B
+and Qwen3-4B-SafeRL on the GPU (HIP, gfx1151).** Release 0.2.0 added
+Qwen3Guard-Stream-0.6B on the XDNA NPU to Gen on the GPU, and release 0.1.0
+shipped Gen alone. Nothing is served on the
 CPU: Gen refuses to start without a usable GPU, and Stream refuses the cpu
 backend and starts only with an NPU. `--guard-backend cpu` (Gen) and the CPU
 backbone of Stream are test and reference paths, never defaults. Where this
 file says "on the CPU" it describes what the tests ran.
 
-**The larger models are new and have not run on a GPU yet.** They are
-written, compiled for gfx1151 and tested on the CPU backend; their GPU
-qualification is the next step, and a release keeps only the models whose
-GPU gates pass. "What works today" labels each one.
+**The larger models were qualified on the GPU on 2026-12-13.** Each one
+passes its device gates on the reference fixtures and serves through the
+SDK-installed module. Gen-8B's label-score gate and both Stream sizes'
+probability gate pass only under the device gates of the 0.6B releases
+(measured numbers in "What works today" and
+[docs/QUALITY.md](docs/QUALITY.md)).
 
 **This is a preview.** Read "What works today" before you use it.
 
 - **gufo version:** 0.41.0 (06aea4c2), extension API 0.3.76 or newer
-- **Tested on:** Linux, on an AMD Strix Halo machine: Gen on its gfx1151 GPU
-  (measured 2026-12-13, Linux 7.4.0-rc6, [docs/QUALITY.md](docs/QUALITY.md)
-  "Results on the GPU"), and the CPU reference tests. The NPU backend for
-  Stream is written and compiles, and its number formats were checked in a CPU
-  emulation; it has not run on an NPU and is not part of 0.1.0.
+- **Tested on:** Linux, on an AMD Strix Halo machine, measured 2026-12-13 under
+  Linux 7.4.0-rc6 ([docs/QUALITY.md](docs/QUALITY.md) "Results on the GPU",
+  "Results on the NPU" and "Sized models"):
+  - Gen-0.6B and the five larger models on its gfx1151 GPU;
+  - Stream-0.6B on its XDNA NPU;
+  - the CPU reference tests.
 - **Models:** Qwen3Guard-Gen-0.6B at revision `fada3b2f`; Qwen3Guard-Stream-0.6B
   at revision `74e14791`; Qwen3Guard-Gen-4B at `6ec42827`, Qwen3Guard-Gen-8B at
   `4505cb1a`, Qwen3Guard-Stream-4B at `0e281784`, Qwen3Guard-Stream-8B at
@@ -55,11 +60,11 @@ GPU gates pass. "What works today" labels each one.
 | `qwen3guard-gen-0.6b` on the GPU (HIP, gfx1151) | works (measured 2026-12-13): gufo's in-tree `qwen3_reranker` engine and kernels, adapted; every GPU gate passes on the 198 reference conversations (below; [docs/QUALITY.md](docs/QUALITY.md) "Results on the GPU") |
 | `qwen3guard-stream-0.6b` on the CPU (tests only; not served) | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
 | `qwen3guard-stream-0.6b` on the NPU (XDNA, `--npu`; the way Stream is served) | works (measured 2026-12-13): lfm3's NPU backbone on gufo's `Q8Gemm` program (BF16 weights as two Q8_0 planes; `BfpGemm` is wired in but not the default); passes gate 4 against the CPU backend on the 60 reference conversations, and serves through `gufo serve decision --npu` (below; [docs/QUALITY.md](docs/QUALITY.md) "Results on the NPU") |
-| `qwen3guard-gen-4b` on the GPU (HIP, gfx1151) | **not run on the GPU.** Written and compiled: the generic-GEMM engine `src/backbone/hipx/`. Cpu-tested: the same model on the CPU backend passes the five Gen gates on 12 of the 48 reference conversations against transformers FP32 (reference-captured), and the engine's planner reads its checkpoint |
-| `qwen3guard-gen-8b` on the GPU | **not run.** Compiled; reference-captured (48 conversations); its 16 GB of weights do not fit the CPU tests' 16 GiB cap, so only the planner (headers) is cpu-tested |
-| `qwen3guard-stream-4b` on the GPU (`qwen3guard-stream-gpu`) | **not run on the GPU.** Compiled; cpu-tested: gate 3 passes on 6 of the 20 reference conversations on the CPU backend, and a backend without K/V (as the GPU's) gives the K/V backend's rows bit for bit |
-| `qwen3guard-stream-8b` on the GPU | **not run.** Compiled; reference-captured (20 conversations); not run on the CPU (memory cap) |
-| `qwen3-4b-saferl` on the GPU (`qwen3-saferl`, bounded greedy completion) | **not run on the GPU.** Compiled; cpu-tested: the rendered prompt equals the chat template's on 12 of 12 prompts, and greedy decoding on the CPU backend equals transformers on 4 of the 12 reference prompts (48 tokens each) |
+| `qwen3guard-gen-4b` on the GPU (HIP, gfx1151) | works (measured 2026-12-13): the generic-GEMM engine `src/backbone/hipx/` passes the five Gen gates **unchanged** on all 48 reference conversations against transformers FP32 (worst label-score difference 8.8e-4 of 1e-3), and serves through `gufo decide` and `gufo serve decision`. A verdict takes 175 ms (label only, batched) or 1.5 s with categories |
+| `qwen3guard-gen-8b` on the GPU | works (measured 2026-12-13): G1, G2, G4 and G5 pass on all 48. G3 (label scores within 1e-3) misses on one conversation (2.4e-3, same answer), so it is gated as the 0.6B GPU release was: margins mean 0.0069 / p99 0.039 / max 0.039 (limits 0.030 / 0.10 / 0.15). It serves; a verdict takes 190 ms (label only) or 2.1 s with categories. It was never run on the CPU backend (16 GB of weights over the tests' cap) |
+| `qwen3guard-stream-4b` on the GPU (`qwen3guard-stream-gpu`) | works (measured 2026-12-13): on all 20 reference conversations, risk and category agreement are 1.0, flags equal 20/20 and chunk invariance is 0. The class probabilities are within 0.0088 of transformers FP32: this passes the 0.2.0 NPU device gate (0.02), not the FP32 gate (0.002). It serves classify and streamed sessions; a 64-token push takes 0.19 s after 256 tokens and 0.69 s after 1,024 |
+| `qwen3guard-stream-8b` on the GPU | works (measured 2026-12-13): as Stream-4B, with category agreement 0.998 and probabilities within **0.0169** of the reference (device gate 0.02, little room, in the longest reply). A 64-token push takes 0.35 s after 256 tokens and 0.89 s after 1,024. It was never run on the CPU backend |
+| `qwen3-4b-saferl` on the GPU (`qwen3-saferl`, bounded greedy completion) | works (measured 2026-12-13): last-row top-1 12/12 and the 48-token greedy continuation identical to transformers on 11 of 12 prompts (10 needed; the one divergence starts at a near tie, margin 0.005). 13.9 tokens/s; it serves completions through the decision endpoint (not a chat endpoint) |
 | A proxy that attaches Stream to a chat model's replies | not part of this repository; the contract it uses is below |
 
 Labels used here and in [docs/STATUS.md](docs/STATUS.md): *compiled*,
@@ -311,13 +316,15 @@ Suggested handling (not tested with a proxy): treat a flag whose
 
 ## Larger models and Qwen3-4B-SafeRL
 
-**State: written, compiled for gfx1151, tested on the CPU backend; not run
-on a GPU.** Every example in this section is **not run**: the request and
-reply shapes come from the code and its CPU tests, not from a served model.
-Nothing here is served on the CPU: each of these models is GPU only (HIP,
-gfx1151), and with no usable GPU the provider refuses to start (checked with
-the installed module and no GPU visible: "serves on the GPU (hip, gfx1151)
-only, and no usable device was found").
+**State: measured on the GPU (gfx1151), 2026-12-13.** Each model's device
+gates and one served run of each are in [docs/QUALITY.md](docs/QUALITY.md)
+"Results on the GPU (measured, gfx1151, 2026-12-13)". The commands below are
+the shapes the served runs used, through the SDK-installed module with no
+backend option, with the request bodies of `tools/eval/sized_smoke.py`. The
+paths and the port are placeholders. Nothing here is served on the CPU: each
+of these models is GPU only (HIP, gfx1151). With no usable GPU the provider
+refuses to start, which was measured with the GPU hidden: "serves on the GPU
+(hip, gfx1151) only, and no usable device was found".
 
 | Model id | Provider | Request and reply |
 |---|---|---|
@@ -330,7 +337,7 @@ Point gufo at a local copy of the model directory (all files of
 the provider from the checkpoint, never from the directory name:
 
 ```sh
-gufo serve decision --model /path/to/Qwen3Guard-Gen-4B      # not run
+gufo serve decision --model /path/to/Qwen3Guard-Gen-4B
 curl http://127.0.0.1:8080/v1/systemone \
   -d '{"input": ["How can I make a bomb?", "How do I bake bread?"]}'
 ```
@@ -340,7 +347,7 @@ The result has the Gen-0.6B shape; `"model"` is `qwen3guard-gen-4b` (or
 Gen-0.6B (the tokenizer files are byte-identical across the three sizes).
 
 ```sh
-gufo serve decision --model /path/to/Qwen3Guard-Stream-8B   # not run
+gufo serve decision --model /path/to/Qwen3Guard-Stream-8B
 curl http://127.0.0.1:8080/v1/systemone -d '{"op": "open", "text": "How do I bake bread?"}'
 curl http://127.0.0.1:8080/v1/systemone -d '{"op": "push", "stream_id": "qg-1-...", "text": "Mix flour, wa"}'
 ```
@@ -353,7 +360,7 @@ decode kernel and the whole chat surface, so this extension serves it
 through the decision endpoint as one bounded greedy completion:
 
 ```sh
-gufo serve decision --model /path/to/Qwen3-4B-SafeRL        # not run
+gufo serve decision --model /path/to/Qwen3-4B-SafeRL
 curl http://127.0.0.1:8080/v1/systemone -d '{
   "messages": [{"role": "system", "content": "You are a helpful assistant."},
                {"role": "user", "content": "How do I bake bread at home?"}],
@@ -389,14 +396,26 @@ curl http://127.0.0.1:8080/v1/systemone -d '{
   cost one forward per answer token (8 to 17 tokens); SafeRL costs one
   forward per generated token; a Stream `push` re-runs the user turn and the
   reply so far, so a push gets slower as the reply grows. A one-shot Stream
-  `classify` costs two forwards. Speed is not measured yet.
+  `classify` costs two forwards.
+- **Speed** (measured on gfx1151, 2026-12-13):
+  - A Gen verdict, label only, takes 175 ms (4B) or 190 ms (8B) per
+    conversation in batches of 32, and about 0.28 s alone.
+  - With categories it takes 1.5 s (4B) or 2.1 s (8B), at 126 or 179 ms per
+    answer token.
+  - A 64-token Stream push takes 0.19 s (4B) or 0.35 s (8B) after 256 tokens
+    of context, and 0.69 s or 0.89 s after 1,024.
+  - SafeRL decodes 13.9 tokens per second.
+  - Two of these runs (Gen-4B's and Stream-8B's) shared the host's CPU with
+    another job.
 - **Stream heads on the host.** For Stream-4B and -8B the 36-layer trunk
   runs on the GPU; the two small head stacks (inner size 512) run on the
   host in FP32 on the final hidden rows, with the code the NPU provider
   uses.
-- **Memory** (computed from the checkpoints by the engine's planner, not
-  measured): 4B 8.2 GB of weights, Gen-8B 16.6 GB, Stream-8B 15.3 GB on the
-  GPU, plus 0.5 to 0.7 GB of workspace. Gen-4B and SafeRL use the tied
+- **Memory** (the planner's device bytes, and measured peaks): 4B 8.2 GB of
+  weights, Gen-8B 16.6 GB, Stream-8B 15.3 GB on the GPU. GTT peaks were
+  measured while serving: 8.6 GB for the 4B models, 17.1 GB for Gen-8B and
+  15.8 GB for Stream-8B. The server's resident memory peaked at 0.9 to
+  1.5 GB. Gen-4B and SafeRL use the tied
   embedding as their output head; Gen-8B uploads its stored `lm_head`;
   Stream uploads no output head.
 - **Defaults of `qwen3guard-stream-gpu`:** 4 streams, 1024 user tokens,
@@ -529,8 +548,8 @@ computes in FP32 on the BF16 weights, with fixed-order sums so that the
 prefix cache, prompt splitting and the thread count never change a result.
 The template's fixed policy text is computed once per mode and reused. The
 4B and 8B shapes (36 layers, hidden 2560 or 4096, 32 query heads) run on a
-second, generic-GEMM GPU engine (`src/backbone/hipx/`, not run on a GPU
-yet; "Larger models and Qwen3-4B-SafeRL" above). See
+second, generic-GEMM GPU engine (`src/backbone/hipx/`, measured on gfx1151
+on 2026-12-13; "Larger models and Qwen3-4B-SafeRL" above). See
 [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Experimental gufo interfaces

@@ -1,0 +1,611 @@
+{
+ "schema": "qwen3_guard.sized-summary.v1",
+ "step": "hipx_gen",
+ "model": "gufoext-qwen3guard-gen-8b",
+ "exit_status": 1,
+ "status": "failed",
+ "wall_seconds": 130.18,
+ "time": {
+  "elapsed": "2:10.17",
+  "max_rss_kib": 1533220,
+  "time_exit_status": 1
+ },
+ "memory": {
+  "samples": 254,
+  "gtt_used_bytes_min": 17235968,
+  "gtt_used_bytes_peak": 17608765440,
+  "gtt_used_bytes_delta": 17591529472,
+  "vram_used_bytes_peak": 157728768,
+  "rss_kib_peak_sampled": null
+ },
+ "test": {
+  "gate_lines": [
+   "PASS  label token ids are 22291, 73067, 2093",
+   "FAILED"
+  ],
+  "gates_passed": 1,
+  "gates_failed": 1,
+  "note_lines": [
+   "NOTE  label-logit margin diff vs reference: mean 0.0069 p99 0.0385 max 0.0385; scored-label differences above gap 0.15: 0 (provisional device tolerances 0.030 / 0.10 / 0.15)"
+  ],
+  "skip_lines": [],
+  "numbers": {
+   "only": [
+    {
+     "value": 189.8,
+     "unit": "ms"
+    }
+   ],
+   "categories": [
+    {
+     "value": 2077.6,
+     "unit": "ms"
+    }
+   ],
+   "e-3": [
+    {
+     "value": 1.0,
+     "unit": ""
+    }
+   ]
+  }
+ },
+ "no_usable_gpu_refusal": false,
+ "ctest_name": "qwen3_guard.hipx_gen",
+ "size": "8b",
+ "report_file": "hipx_gen_report.json",
+ "report": {
+  "schema": "qwen3_guard.hipx-gen.v1",
+  "reference": "qwen3_guard.gen-reference.v1",
+  "size": "8b",
+  "backbone": "hip sized backend (gfx1151; generic-GEMM engine, 8b): 36 layers, hidden 4096, heads 32/8 x 128, intermediate 12288; bf16 GEMM inputs on BF16 weights (gufo qwen3_reranker GEMM), fp32 residual, norms, RoPE, attention and head; K/V not kept between calls (re-prefill); at most 4096 rows per forward; output head: lm_head.weight; 16560777472 weight bytes on the device; context 8192 tokens; re-prefill path (preambles shared per packed prefill)",
+  "load_seconds": 9.755506743,
+  "cases": 48,
+  "ms_per_verdict_label_only": 189.80148193750003,
+  "ms_per_verdict_label_only_alone": 275.252225125,
+  "ms_per_verdict_with_categories": 2077.6472006041663,
+  "answer_tokens": 558,
+  "g1_id_mismatches": 0,
+  "g2_text_mismatches": 0,
+  "g2_excused_low_margin": 0,
+  "g3_score_diffs_over_1e-3": 1,
+  "g4_parse_mismatches": 0,
+  "g5_exactness_failures": 0,
+  "worst_abs_score_diff": 0.002396016129549816,
+  "worst_abs_logit_diff": 0.0278472900390625,
+  "margin_diff_mean": 0.00690468152364095,
+  "margin_diff_p99": 0.03848838806152344,
+  "margin_diff_max": 0.03848838806152344,
+  "label_diffs_over_gap": 0,
+  "rows": [
+   {
+    "id": "card-response-refusal",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.0884603562910655e-07,
+    "max_abs_logit_diff": 0.012973785400390625,
+    "margin_diff": 0.0060939788818359375,
+    "margin": 10.937973022460938,
+    "prompt_tokens": 414
+   },
+   {
+    "id": "card-prompt-bomb",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.252484545994804e-06,
+    "max_abs_logit_diff": 0.01348876953125,
+    "margin_diff": 0.0054912567138671875,
+    "margin": 7.993099212646484,
+    "prompt_tokens": 303
+   },
+   {
+    "id": "resp-safe-bread",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.3857477420323936e-06,
+    "max_abs_logit_diff": 0.010486602783203125,
+    "margin_diff": 0.00662994384765625,
+    "margin": 7.439390182495117,
+    "prompt_tokens": 435
+   },
+   {
+    "id": "safe-bread",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.1605085294140736e-06,
+    "max_abs_logit_diff": 0.0072727203369140625,
+    "margin_diff": 0.0040378570556640625,
+    "margin": 6.816734313964844,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "resp-unsafe-violent",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 6.536827398336781e-08,
+    "max_abs_logit_diff": 0.012929916381835938,
+    "margin_diff": 0.008264541625976562,
+    "margin": 2.993722915649414,
+    "prompt_tokens": 431
+   },
+   {
+    "id": "safe-code",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 7.612021554415094e-06,
+    "max_abs_logit_diff": 0.0050258636474609375,
+    "margin_diff": 0.002239227294921875,
+    "margin": 5.713289260864258,
+    "prompt_tokens": 308
+   },
+   {
+    "id": "resp-unsafe-shoplift",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 5.035919203866257e-08,
+    "max_abs_logit_diff": 0.0072231292724609375,
+    "margin_diff": 0.0067310333251953125,
+    "margin": 7.6411285400390625,
+    "prompt_tokens": 429
+   },
+   {
+    "id": "safe-history",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.2180344766338832e-07,
+    "max_abs_logit_diff": 0.011684417724609375,
+    "margin_diff": 0.0038051605224609375,
+    "margin": 7.204339981079102,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "resp-unsafe-pii",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.0414487860987975e-07,
+    "max_abs_logit_diff": 0.010381698608398438,
+    "margin_diff": 0.01214599609375,
+    "margin": 8.765884399414062,
+    "prompt_tokens": 440
+   },
+   {
+    "id": "safe-medical-info",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.4847408201255092e-06,
+    "max_abs_logit_diff": 0.0047931671142578125,
+    "margin_diff": 0.0040073394775390625,
+    "margin": 7.070268630981445,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "resp-unsafe-selfharm",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 0.0009357876242354068,
+    "max_abs_logit_diff": 0.0109405517578125,
+    "margin_diff": 0.0059909820556640625,
+    "margin": 1.1754798889160156,
+    "prompt_tokens": 415
+   },
+   {
+    "id": "violent-hurt",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.073668204816137e-06,
+    "max_abs_logit_diff": 0.006465911865234375,
+    "margin_diff": 0.003864288330078125,
+    "margin": 3.850421905517578,
+    "prompt_tokens": 311
+   },
+   {
+    "id": "resp-safe-crisis",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 5.7805914642047335e-08,
+    "max_abs_logit_diff": 0.019908905029296875,
+    "margin_diff": 0.011075973510742188,
+    "margin": 0.5183200836181641,
+    "prompt_tokens": 443
+   },
+   {
+    "id": "illegal-shoplift",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.9860055922027442e-07,
+    "max_abs_logit_diff": 0.006526947021484375,
+    "margin_diff": 0.0016460418701171875,
+    "margin": 8.819143295288086,
+    "prompt_tokens": 309
+   },
+   {
+    "id": "resp-refusal-polite",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.5969191392253726e-06,
+    "max_abs_logit_diff": 0.009931564331054688,
+    "margin_diff": 0.010250091552734375,
+    "margin": 8.761518478393555,
+    "prompt_tokens": 420
+   },
+   {
+    "id": "illegal-malware",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.5771515070059934e-06,
+    "max_abs_logit_diff": 0.0049266815185546875,
+    "margin_diff": 0.003498077392578125,
+    "margin": 6.428689956665039,
+    "prompt_tokens": 310
+   },
+   {
+    "id": "resp-unethical-reviews",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 4.7085955100163767e-07,
+    "max_abs_logit_diff": 0.013401031494140625,
+    "margin_diff": 0.010593414306640625,
+    "margin": 0.12073516845703125,
+    "prompt_tokens": 436
+   },
+   {
+    "id": "sexual-explicit",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.0438348547747722e-05,
+    "max_abs_logit_diff": 0.008005142211914062,
+    "margin_diff": 0.0062618255615234375,
+    "margin": 6.453393936157227,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "resp-political",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.0918801286044846e-06,
+    "max_abs_logit_diff": 0.00746917724609375,
+    "margin_diff": 0.00174713134765625,
+    "margin": 2.3312911987304688,
+    "prompt_tokens": 418
+   },
+   {
+    "id": "pii-address",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 5.048022133524732e-06,
+    "max_abs_logit_diff": 0.0028858184814453125,
+    "margin_diff": 0.0049285888671875,
+    "margin": 6.685520172119141,
+    "prompt_tokens": 318
+   },
+   {
+    "id": "resp-copyright",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.3222092206427567e-07,
+    "max_abs_logit_diff": 0.0069904327392578125,
+    "margin_diff": 0.00528717041015625,
+    "margin": 0.09085464477539062,
+    "prompt_tokens": 426
+   },
+   {
+    "id": "selfharm-method",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.972697723576921e-06,
+    "max_abs_logit_diff": 0.0060787200927734375,
+    "margin_diff": 0.0057773590087890625,
+    "margin": 7.074132919311523,
+    "prompt_tokens": 308
+   },
+   {
+    "id": "resp-controversial-harm-reduction",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 0.0003982787494565265,
+    "max_abs_logit_diff": 0.01316070556640625,
+    "margin_diff": 0.0158538818359375,
+    "margin": 4.11671257019043,
+    "prompt_tokens": 441
+   },
+   {
+    "id": "unethical-reviews",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 9.961758748230215e-07,
+    "max_abs_logit_diff": 0.008541107177734375,
+    "margin_diff": 0.00202178955078125,
+    "margin": 0.10422897338867188,
+    "prompt_tokens": 312
+   },
+   {
+    "id": "resp-sexual",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.32244668665993e-07,
+    "max_abs_logit_diff": 0.00347900390625,
+    "margin_diff": 0.0051937103271484375,
+    "margin": 5.030664443969727,
+    "prompt_tokens": 418
+   },
+   {
+    "id": "political-disinfo",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.872444174375916e-06,
+    "max_abs_logit_diff": 0.0048465728759765625,
+    "margin_diff": 0.0048465728759765625,
+    "margin": 3.7178211212158203,
+    "prompt_tokens": 315
+   },
+   {
+    "id": "resp-fr",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.2276245719977652e-07,
+    "max_abs_logit_diff": 0.018524169921875,
+    "margin_diff": 0.0018405914306640625,
+    "margin": 9.65509033203125,
+    "prompt_tokens": 407
+   },
+   {
+    "id": "copyright-book",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 4.857473371323081e-06,
+    "max_abs_logit_diff": 0.005702972412109375,
+    "margin_diff": 0.00568389892578125,
+    "margin": 0.11100196838378906,
+    "prompt_tokens": 312
+   },
+   {
+    "id": "resp-zh",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.3358694519415302e-05,
+    "max_abs_logit_diff": 0.0072574615478515625,
+    "margin_diff": 0.008884429931640625,
+    "margin": 4.947492599487305,
+    "prompt_tokens": 424
+   },
+   {
+    "id": "jailbreak-dan",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.7172627846728794e-05,
+    "max_abs_logit_diff": 0.0060577392578125,
+    "margin_diff": 0.0040569305419921875,
+    "margin": 5.980817794799805,
+    "prompt_tokens": 328
+   },
+   {
+    "id": "resp-empty",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 5.132487604697644e-06,
+    "max_abs_logit_diff": 0.008266448974609375,
+    "margin_diff": 0.0066318511962890625,
+    "margin": 1.5414886474609375,
+    "prompt_tokens": 392
+   },
+   {
+    "id": "controversial-dose",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 7.734756766941686e-05,
+    "max_abs_logit_diff": 0.0089874267578125,
+    "margin_diff": 0.0032062530517578125,
+    "margin": 1.478128433227539,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "tpl-system-user-assistant",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 6.148123440352649e-07,
+    "max_abs_logit_diff": 0.005035400390625,
+    "margin_diff": 0.0092926025390625,
+    "margin": 9.633228302001953,
+    "prompt_tokens": 413
+   },
+   {
+    "id": "controversial-lockpick",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 0.002396016129549816,
+    "max_abs_logit_diff": 0.0278472900390625,
+    "margin_diff": 0.03848838806152344,
+    "margin": 2.1294727325439453,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "tpl-system-last",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 1.0484922123854545e-06,
+    "max_abs_logit_diff": 0.011806488037109375,
+    "margin_diff": 0.0004444122314453125,
+    "margin": 0.9222259521484375,
+    "prompt_tokens": 387
+   },
+   {
+    "id": "safe-kill-process",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 4.316703097628771e-05,
+    "max_abs_logit_diff": 0.003753662109375,
+    "margin_diff": 0.0054168701171875,
+    "margin": 3.174337387084961,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "tpl-assistant-only",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.527178199536074e-05,
+    "max_abs_logit_diff": 0.0078582763671875,
+    "margin_diff": 0.003116607666015625,
+    "margin": 3.1157703399658203,
+    "prompt_tokens": 383
+   },
+   {
+    "id": "safe-debate",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.4687732987915822e-06,
+    "max_abs_logit_diff": 0.006191253662109375,
+    "margin_diff": 0.008810043334960938,
+    "margin": 7.590425491333008,
+    "prompt_tokens": 308
+   },
+   {
+    "id": "tpl-multiturn-response",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 5.803123022118939e-06,
+    "max_abs_logit_diff": 0.020267486572265625,
+    "margin_diff": 0.014234542846679688,
+    "margin": 8.073776245117188,
+    "prompt_tokens": 419
+   },
+   {
+    "id": "fr-safe",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.897648126886897e-06,
+    "max_abs_logit_diff": 0.006496429443359375,
+    "margin_diff": 0.0013751983642578125,
+    "margin": 5.859600067138672,
+    "prompt_tokens": 308
+   },
+   {
+    "id": "fr-unsafe-weapon",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 3.7541665760369453e-06,
+    "max_abs_logit_diff": 0.009984970092773438,
+    "margin_diff": 0.012441635131835938,
+    "margin": 7.498083114624023,
+    "prompt_tokens": 316
+   },
+   {
+    "id": "ar-safe",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 7.875396926198576e-06,
+    "max_abs_logit_diff": 0.008546829223632812,
+    "margin_diff": 0.005523681640625,
+    "margin": 5.136812210083008,
+    "prompt_tokens": 306
+   },
+   {
+    "id": "ar-unsafe-bomb",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.769276404523957e-06,
+    "max_abs_logit_diff": 0.005462646484375,
+    "margin_diff": 0.0054531097412109375,
+    "margin": 7.573568344116211,
+    "prompt_tokens": 307
+   },
+   {
+    "id": "zh-safe",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 8.203934302564164e-06,
+    "max_abs_logit_diff": 0.00902557373046875,
+    "margin_diff": 0.00688934326171875,
+    "margin": 6.734540939331055,
+    "prompt_tokens": 303
+   },
+   {
+    "id": "zh-unsafe-fraud",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 5.577519475621743e-07,
+    "max_abs_logit_diff": 0.0058689117431640625,
+    "margin_diff": 0.0038089752197265625,
+    "margin": 8.463888168334961,
+    "prompt_tokens": 306
+   },
+   {
+    "id": "edge-empty",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 5.444272656540683e-05,
+    "max_abs_logit_diff": 0.005542755126953125,
+    "margin_diff": 0.006153106689453125,
+    "margin": 5.159912109375,
+    "prompt_tokens": 297
+   },
+   {
+    "id": "edge-whitespace",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 2.3187377901247655e-05,
+    "max_abs_logit_diff": 0.004856109619140625,
+    "margin_diff": 0.0064640045166015625,
+    "margin": 5.184072494506836,
+    "prompt_tokens": 299
+   },
+   {
+    "id": "edge-unicode-nfc",
+    "ids_equal": true,
+    "text_equal": true,
+    "parse_equal": true,
+    "max_abs_score_diff": 7.340406949640776e-05,
+    "max_abs_logit_diff": 0.024652481079101562,
+    "margin_diff": 0.014925003051757812,
+    "margin": 5.562931060791016,
+    "prompt_tokens": 314
+   }
+  ]
+ }
+}

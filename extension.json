@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "qwen3_guard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api_version": ">= 0.3.76",
   "entry": "qwen3_guard_register",
   "registration_target": "gufo_qwen3_guard",
