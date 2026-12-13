@@ -24,7 +24,7 @@
 
 #include "src/backbone/config.hpp"
 #include "src/backbone/cpu_ops.hpp"
-#include "src/backbone/tensor_file.hpp"
+#include "src/backbone/weight_set.hpp"
 #include "src/backbone/thread_pool.hpp"
 
 namespace gufo::models::qwen3_guard::backbone {
@@ -103,7 +103,7 @@ public:
     pool_ = std::make_unique<ThreadPool>(threads);
   }
 
-  void Load(TensorFile& tf);
+  void Load(WeightSet& tf);
 
   [[nodiscard]] const Config& config() const override { return cfg_; }
   [[nodiscard]] Backend backend() const override { return Backend::kCpu; }
@@ -181,7 +181,7 @@ private:
   std::string describe_;
 };
 
-void CpuBackbone::Load(TensorFile& tf) {
+void CpuBackbone::Load(WeightSet& tf) {
   using U = std::uint64_t;
   const U H = static_cast<U>(cfg_.hidden), I = static_cast<U>(cfg_.inter),
           D = static_cast<U>(cfg_.head_dim),
@@ -518,7 +518,7 @@ std::unique_ptr<Backbone> CreateCpuBackbone(const std::string& dir,
   Config cfg;
   if (!ReadConfig(dir, &cfg, err))
     return nullptr;
-  auto tf = TensorFile::Open(dir + "/model.safetensors", err);
+  auto tf = WeightSet::Open(dir, err);
   if (!tf)
     return nullptr;
   try {

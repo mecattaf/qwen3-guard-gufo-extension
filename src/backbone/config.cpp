@@ -90,4 +90,23 @@ bool IsQwen3_0_6B(const Config& c) {
          c.kv_heads == 8 && c.head_dim == 128 && c.inter == 3072;
 }
 
+std::string SizeName(const Config& c) {
+  if (c.head_dim != 128)
+    return {};
+  struct Row {
+    const char* name;
+    int layers, hidden, heads, kv_heads, inter;
+  };
+  static constexpr Row kRows[] = {{"0.6b", 28, 1024, 16, 8, 3072},
+                                  {"4b", 36, 2560, 32, 8, 9728},
+                                  {"8b", 36, 4096, 32, 8, 12288}};
+  for (const Row& r : kRows)
+    if (c.layers == r.layers && c.hidden == r.hidden && c.heads == r.heads &&
+        c.kv_heads == r.kv_heads && c.inter == r.inter)
+      return r.name;
+  return {};
+}
+
+bool IsSupportedSize(const Config& c) { return !SizeName(c).empty(); }
+
 }  // namespace gufo::models::qwen3_guard::backbone

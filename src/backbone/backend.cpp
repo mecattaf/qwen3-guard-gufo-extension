@@ -46,10 +46,22 @@ std::unique_ptr<Backbone> CreateBackbone(const std::string& dir,
   switch (options.backend) {
     case Backend::kCpu:
       return CreateCpuBackbone(dir, options, err);
-    case Backend::kHip:
+    case Backend::kHip: {
+      Config cfg;
+      std::string cfg_err;
+      // An unreadable config falls to the 0.6B factory, which reports it.
+      if (ReadConfig(dir, &cfg, &cfg_err) && !IsQwen3_0_6B(cfg)) {
+        if (factories.hip_sized != nullptr)
+          return factories.hip_sized(dir, options, err);
+        if (err != nullptr)
+          *err = "the sized hip backend (" + SizeName(cfg) +
+                 ") is not part of this build; use cpu";
+        return nullptr;
+      }
       if (factories.hip != nullptr)
         return factories.hip(dir, options, err);
       break;
+    }
     case Backend::kNpu:
       if (factories.npu != nullptr) {
         if (factories.npu_devices != nullptr && factories.npu_devices() <= 0) {

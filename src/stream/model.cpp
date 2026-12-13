@@ -34,7 +34,7 @@ std::unique_ptr<StreamModel> StreamModel::Load(const std::string& dir,
   if (!m->backbone_)
     return nullptr;
   const backbone::Config& cfg = m->backbone_->config();
-  m->heads_ = Heads::Load(dir + "/model.safetensors", cfg.hidden, cfg.eps, hc,
+  m->heads_ = Heads::Load(dir, cfg.hidden, cfg.eps, hc,
                           err);
   if (!m->heads_)
     return nullptr;

@@ -166,6 +166,10 @@ using BackboneFactory = std::unique_ptr<Backbone> (*)(
 // (src/provider.cpp). Null: not part of this build.
 struct BackendFactories {
   BackboneFactory hip{nullptr};
+  // The sized hip backend (src/backbone/hipx): every shape of the size table
+  // (config.hpp) other than 0.6B. CreateBackbone uses it for Backend::kHip
+  // when the config is not the 0.6B shape. Null: not part of this build.
+  BackboneFactory hip_sized{nullptr};
   // Number of usable GPUs for the hip backend (gfx1151). Called only to pick
   // a default backend, never in a build without hip.
   int (*hip_devices)(){nullptr};

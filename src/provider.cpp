@@ -1,6 +1,7 @@
-// Provider registration: Qwen3Guard-Gen-0.6B as a decision provider (release
-// 0.1.0). The Stream provider and its NPU backend stay in the tree as test
-// targets and join a later release; nothing here registers or links them.
+// Provider registration: Qwen3Guard-Gen (0.6B, 4B, 8B), Qwen3Guard-Stream
+// 4B and 8B on the GPU (qwen3guard-stream-gpu) and Qwen3-4B-SafeRL
+// (qwen3-saferl) as decision providers. The 0.6B Stream provider and its NPU
+// backend stay in the tree as test targets; nothing here registers them.
 // Pattern from pplx-decider-gufo-extension src/provider.cpp at e03b0ad (MIT): the generated provider metadata, then
 // the probe, the resolver and the factory.
 //
@@ -14,23 +15,33 @@
 #include <gufo/ext/generated/qwen3_guard_constants.hpp>
 #include <gufo/ext/registry.hpp>
 
+#include "src/chat/provider.hpp"
 #include "src/gen/runner.hpp"
 #include "src/probe.hpp"
 #include "src/options.hpp"
+#include "src/stream/gpu_provider.hpp"
 #if defined(ENGINE_ENABLE_HIP)
 #include "src/backbone/hip/hip_backbone.hpp"
+#include "src/backbone/hipx/hipx_backbone.hpp"
 #endif
 
 namespace {
 
-std::unique_ptr<gufo::ext::DecisionRunner> CreateGen(
-    const gufo::ext::DecisionRunnerOptions& options, std::string* error) {
+gufo::models::qwen3_guard::backbone::BackendFactories Factories() {
   gufo::models::qwen3_guard::backbone::BackendFactories factories;
 #if defined(ENGINE_ENABLE_HIP)
   factories.hip = &gufo::models::qwen3_guard::backbone::hip::CreateHipBackbone;
+  factories.hip_sized =
+      &gufo::models::qwen3_guard::backbone::hipx::CreateSizedHipBackbone;
   factories.hip_devices =
       &gufo::models::qwen3_guard::backbone::hip::UsableDeviceCount;
 #endif
+  return factories;
+}
+
+std::unique_ptr<gufo::ext::DecisionRunner> CreateGen(
+    const gufo::ext::DecisionRunnerOptions& options, std::string* error) {
+  const auto factories = Factories();
   const bool given = gufo::ext::FindOption<std::string>(
                          options.provider_options,
                          gufo::models::qwen3_guard::kBackendOption) != nullptr;
@@ -57,4 +68,18 @@ void qwen3_guard_gen_provider_register(gufo::ext::Registry& registry) {
       .resolve = &gufo::models::qwen3_guard::ResolveGen,
       .create = &CreateGen,
   });
+}
+
+void qwen3_guard_stream_gpu_provider_register(gufo::ext::Registry& registry) {
+  registry.AddProvider(gufo::ext::generated::extension_qwen3_guard::
+                           kProvider_qwen3guard_stream_gpu);
+  gufo::models::qwen3_guard::stream::RegisterStreamGpuProvider(registry,
+                                                               Factories());
+}
+
+void qwen3_guard_saferl_provider_register(gufo::ext::Registry& registry) {
+  registry.AddProvider(
+      gufo::ext::generated::extension_qwen3_guard::kProvider_qwen3_saferl);
+  gufo::models::qwen3_guard::chat::RegisterSafeRlProvider(registry,
+                                                          Factories());
 }
