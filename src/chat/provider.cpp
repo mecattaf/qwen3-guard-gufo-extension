@@ -83,7 +83,9 @@ std::unique_ptr<gufo::ext::DecisionRunner> Create(
     return fail(
         "qwen3-saferl needs the GPU backend, which is not part of this build");
   if (g_factories.hip_devices() <= 0)
-    return fail("qwen3-saferl needs a gfx1151 GPU and none was found");
+    return fail(
+        "qwen3-saferl serves on the GPU (hip, gfx1151) only, and no usable "
+        "device was found");
   bo.backend = backbone::Backend::kHip;
   bo.output_head = true;
 
