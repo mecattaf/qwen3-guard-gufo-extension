@@ -106,8 +106,12 @@ std::vector<HeadOutput> StreamModel::Run(backbone::SequenceState& state,
   if (ids.empty())
     return out;
   const std::size_t H = static_cast<std::size_t>(backbone_->config().hidden);
+  // A backend that keeps no K/V (hip) re-runs the whole sequence in every
+  // Forward, so splitting `ids` into forwards of `max_rows` rows would pay
+  // for the sequence once per chunk: it takes all the rows in one forward.
+  const bool split = max_rows > 0 && backbone_->KeepsKv();
   const std::size_t step =
-      max_rows > 0 ? static_cast<std::size_t>(max_rows) : ids.size();
+      split ? static_cast<std::size_t>(max_rows) : ids.size();
   std::vector<float> hidden;
   std::vector<int> keep;
   for (std::size_t c0 = 0; c0 < ids.size(); c0 += step) {

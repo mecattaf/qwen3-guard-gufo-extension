@@ -25,7 +25,11 @@
 // reply limit) times the backbone's bytes per position, and the backend
 // never grows a state past its capacity, so the budget bounds the memory.
 // The default budget is one session more than max_sessions, for classify
-// and replay. Errors the client should act on are std::invalid_argument
+// and replay. A backend whose states keep no K/V (Backbone::KeepsKv() false,
+// hip) has nothing to budget: a state is a list of token ids, and Reserve()
+// takes nothing. On such a backend a push is one forward over the whole
+// sequence (so its cost grows with the reply), and classify takes two
+// forwards: the user turn, then the opening rows and the reply together. Errors the client should act on are std::invalid_argument
 // whose message starts with a code: "stream_expired: ..." (unknown, closed
 // or idle-expired stream; replay it) and "over_limit: ...". Calls are
 // serialized by the host; the manager also locks.
@@ -171,7 +175,10 @@ private:
   void Forget(const std::string& id, const std::string& why);
   void Reserve(std::size_t bytes);
   std::unique_ptr<Session> NewSession(bool include_reasoning);
-  UserResult UserImpl(Session& s, std::span<const Message> messages);
+  // defer_open: leave the reply's opening rows in s.pending_open for the
+  // next PushImpl to run in its forward (backends without K/V).
+  UserResult UserImpl(Session& s, std::span<const Message> messages,
+                      bool defer_open = false);
   PushResult PushImpl(Session& s, std::string_view text, Channel channel,
                       bool final);
   std::vector<Row> RunRows(Session& s, const std::vector<Row>& todo);
@@ -184,6 +191,7 @@ private:
   Limits limits_;
   Clock clock_;
   int safe_index_{0};
+  bool budget_kv_{true};  // false: the backend keeps no K/V
   std::map<std::string, std::unique_ptr<Session>> sessions_;
   std::deque<std::pair<std::string, std::string>> forgotten_;
   std::size_t reserved_{0};
