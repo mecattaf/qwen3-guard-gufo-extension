@@ -53,8 +53,7 @@ copy at c9fd7c57, measured 2026-12-10,
 4. Open the registry PR touching only `extensions/qwen3_guard.json` and
    `index.json`, with [REVIEW.md](REVIEW.md) as the review notes.
 
-The licence field is open: see [REVIEW.md](REVIEW.md) "Open: the licence
-field". The entry keeps `MIT` until the owner chooses.
+The licence field is decided: `MIT AND Apache-2.0` (REVIEW.md, "Decided: the licence field"). Revision and digest above are stale (329b0a3) and are recomputed at filing.
 
 Readiness against the registry's review list, as of 2026-12-10 (the
 catalogue fields and the licence row: 2026-12-11):

@@ -23,7 +23,7 @@
       ],
       "revision": "329b0a3aa523bd4f72148bdc579d1e476f671b38",
       "digest": "sha256:364cffd67e01b5a665e52b58211c9bc70512c997f2980640cd7da88bde84137e",
-      "notes": "DRAFT. Revision and digest are recomputed at filing."
+      "notes": "DRAFT, stale: revision and digest name 329b0a3, before the GPU backend; the filer recomputes both on the final single-commit history."
     }
   ]
 }

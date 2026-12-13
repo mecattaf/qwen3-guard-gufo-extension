@@ -25,11 +25,11 @@ refuses to start.
 **This is a preview.** Read "What works today" before you use it.
 
 - **gufo version:** 0.41.0 (06aea4c2), extension API 0.3.76 or newer
-- **Tested on:** Linux, on the CPU of an AMD Strix Halo machine. Nothing in
-  this repository has run on a GPU or an NPU. The GPU backend for Gen is
-  written and compiles for gfx1151; the NPU backend for Stream is written and
-  compiles, and its number formats were checked in a CPU emulation. Neither
-  has run on its device.
+- **Tested on:** Linux, on an AMD Strix Halo machine: Gen on its gfx1151 GPU
+  (measured 2026-12-13, Linux 7.4.0-rc6, [docs/QUALITY.md](docs/QUALITY.md)
+  "Results on the GPU"), and the CPU reference tests. The NPU backend for
+  Stream is written and compiles, and its number formats were checked in a CPU
+  emulation; it has not run on an NPU and is not part of 0.1.0.
 - **Models:** Qwen3Guard-Gen-0.6B at revision `fada3b2f`; Qwen3Guard-Stream-0.6B
   at revision `74e14791`. Hashes in [models.lock.json](models.lock.json).
 
