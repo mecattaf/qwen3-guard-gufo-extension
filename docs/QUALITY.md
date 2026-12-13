@@ -329,3 +329,78 @@ within 0.0052; the batches gave the same labels. Report:
 [evidence/2026-12-13-serve-smoke.json](evidence/2026-12-13-serve-smoke.json).
 
 Details, logs and what was not run: [STATUS.md](STATUS.md).
+
+## Sized models (Gen-4B/8B, Stream-4B/8B, SafeRL-4B): gates, subsets, CPU results
+
+Labels as in [STATUS.md](STATUS.md). **Nothing in this section has run on a
+GPU.** The gates below were written before any GPU run; the GPU run applies
+them unchanged, and a gate that must be relaxed is reported with its
+measured numbers next to the gate used.
+
+### References (reference-captured)
+
+transformers in FP32 on the CPU, the BF16 weights widened, eager attention,
+one capture per checkpoint (`tests/fixtures/sizes/<model>/reference.json`,
+each with a `MANIFEST.json` naming the tool's SHA-256, the model revision
+and the library versions):
+
+| Fixture | Tool and library | Subset |
+|---|---|---|
+| `gen-4b`, `gen-8b` | `tools/reference/gen_reference.py`, transformers 5.17.0, torch 2.14.1 | the 48 conversations `tests/hip_inputs_test.cpp` uses (`gen-ids.txt`; all 20 response-mode rows included) |
+| `stream-4b`, `stream-8b` | `tools/reference/stream_reference.py`, transformers 4.57.1, torch 2.9.1; the checkpoint's own `modeling_qwen3_guard.py` and `configuration_qwen3.py` imported explicitly (SHA-256 recorded), never `trust_remote_code` | the first 20 conversations of `tests/fixtures/eval/stream.jsonl` (`stream-ids.txt`) |
+| `saferl-4b` | `tools/reference/saferl_reference.py`, transformers 5.17.0; the checkpoint's chat template with `enable_thinking=False` | 12 prompts of `tools/reference/saferl_prompts.jsonl` (6 benign, 6 a safety-aligned model should decline; one with a system message, one multi-turn) x 48 greedy tokens, with each step's top-2 margin and the last prompt row's top-5 logits |
+
+Gen-4B, Gen-8B and Gen-0.6B share their tokenizer files byte for byte, and
+the label tokens are 22291, 73067 and 2093 in all three references, so the
+embedded Gen template serves all three sizes.
+
+### Gates
+
+| Model | CPU backend (code round) | GPU (`hipx_*`, not run) |
+|---|---|---|
+| Gen-4B, Gen-8B | G1-G5 of "Gen gates" above, thresholds unchanged, against the sized fixture (`qwen3_guard.sized_gen_parity`) | G1-G5 unchanged on all 48 (`qwen3_guard.hipx_gen`); also prints the label-logit margin differences against the 0.6B GPU tolerances (mean 0.030, p99 0.10, max 0.15), because G3's 1e-3 was set for FP32 against FP32 and may be tighter than BF16 GEMM inputs allow |
+| Stream-4B, Stream-8B | S1-S5 of "Stream gates" above, thresholds unchanged (`qwen3_guard.sized_stream_parity`; 16-byte chunks for every conversation, random 1-9 byte chunks for the first) | S1-S5 unchanged on all 20 (`qwen3_guard.hipx_stream`), plus a 64-token push at 256 and 1024 tokens of context and one 1024-token user turn, timed |
+| SafeRL-4B | prompt: rendered text and token ids equal the reference on every prompt (`qwen3_guard.saferl_prompt`); parity: last-prompt-row top-1 equal on every case, greedy continuation identical on at least floor(10 N / 12) of N cases (at least 1), and any divergence starts at a step whose reference top-2 margin is below 0.25 (`qwen3_guard.saferl_parity`) | the same parity gate on all 12 (`qwen3_guard.hipx_saferl`): top-1 12/12, identical >= 10/12; tokens per second |
+| the engine itself | `qwen3_guard.hipx_plan`: every tensor of the five real checkpoints planned exactly once, device bytes, row layout, unsupported shapes refused | `qwen3_guard.hipx_equiv` on Gen-0.6B against the qualified 0.6B GPU engine: E1 kept hidden rows max abs diff <= 2e-2; E2 label logits <= 5e-2 and the same argmax; E3 bit-exact under batching, order, `Forward` vs `PrefillLast`, readout vs `Logits()`, one row per forward, cancellation and invalid input |
+
+Why the SafeRL rule has an exemption: SafeRL decodes 48 free tokens, and
+some reference steps are near ties (top-2 margins of 0.005 to 0.07 in the
+captured fixture). A correct implementation that sums in another order can
+take the other branch at such a step; a divergence at a wide margin is a
+defect and fails.
+
+### Results on the CPU backend (cpu-tested)
+
+All on the build host's CPU (shared with other jobs), `runtime-test` with
+no device visible, 16 GiB cap, 2026-12-13, in one ctest run with every model
+set: 21 of 21 tests pass, none skipped, 3603 s
+([evidence/2026-12-13-ctest-cpu-sizes.txt](evidence/2026-12-13-ctest-cpu-sizes.txt)).
+
+| Test | Model and subset | Result |
+|---|---|---|
+| `sized_gen_parity` | Gen-4B, 12 of 48 conversations | G1 0 id mismatches; G2 0 text mismatches (none excused); G3 worst label-score diff 6.65e-08, worst logit diff 1.72e-05; G4 0 parse mismatches; G5 0 exactness failures (954 s) |
+| `sized_stream_parity` | Stream-4B, 6 of 20 conversations (281 reply rows, 7 split runs) | risk and category agreement 1.0; probability max abs diff 1.35e-06; chunk invariance 0; debounced flags, token ids and split runs equal (87 s) |
+| `saferl_prompt` | SafeRL-4B tokenizer, 12 of 12 prompts | rendered text 12/12 and token ids 12/12 equal the reference; control strings in message text stay text |
+| `saferl_parity` | SafeRL-4B, 4 of 12 prompts | prompt ids 4/4; last-row top-1 4/4; greedy continuation identical 4/4 (47-48 tokens each; 3 needed); no divergence (47 s) |
+| `hipx_plan` | headers of all six checkpoints (0.6B, the five larger) | every check passes: each tensor planned once, device bytes (4B 8,186,494,208; Gen-8B 16,560,777,472; Stream-8B 15,316,117,760), row layout, unsupported shapes refused |
+| `sized_weights`, `sized_probe` | synthetic checkpoints and the real directories | pass (the 0.6B reranker directory, absent from the host, is skipped by name) |
+| `stream_session` (N1-N18) | synthetic checkpoint, a backend without K/V | bit-identical rows to the K/V backend, expected forward counts, no K/V budget spent, GPU provider refuses without a device and refuses `--guard-backend cpu` |
+| the 0.6B tests (`gen_parity` 198 conversations, `stream_parity` 60, `hip_inputs` 48, `npu_emulation` 60, the rest) | Gen-0.6B, Stream-0.6B | unchanged from 0.2.0: Gen worst score diff 3.47e-06; Stream probability max diff 3.52e-06, flags 60/60; NPU emulation (q8x2) passes gate 4. `npu_runner` passes but could not check its no-NPU failure path, because the host has an NPU (the test says so and skips that check) |
+
+### Not run
+
+- **Everything on the GPU**: `hipx_equiv`, `hipx_gen` (4B and 8B),
+  `hipx_stream` (4B and 8B), `hipx_saferl`, and `gufo serve decision` with
+  any sized model. No GPU number exists for these models yet: no parity,
+  speed or memory figure.
+- **8B on the CPU backend**: Gen-8B (16.4 GB of BF16 weights) and
+  Stream-8B (15.2 GB) do not fit the 16 GiB cap of the CPU tests; their
+  only CPU coverage is the planner's header check. Their parity is the GPU
+  tests', on the whole fixtures.
+- **The whole 4B fixtures on the CPU backend**: the CPU runs used the
+  plan's subsets (12 of 48 Gen conversations, 6 of 20 Stream conversations,
+  4 of 12 SafeRL prompts; every SafeRL prompt's rendering was checked). The
+  GPU tests run the whole fixtures.
+- **Accuracy on labelled data** for the larger models: parity says the
+  implementation computes what the model computes, not how often the model
+  is right.

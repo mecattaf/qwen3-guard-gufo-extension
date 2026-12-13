@@ -3,9 +3,11 @@
 As of 2026-12-13. The GPU backend for Qwen3Guard-Gen ran on a gfx1151 GPU
 for the first time on 2026-12-13 and passed every gate below (results:
 [QUALITY.md](QUALITY.md) "Results on the GPU", [STATUS.md](STATUS.md) "GPU
-runs, 2026-12-13"). The NPU backend for Qwen3Guard-Stream has not run on an
-NPU and is not part of release 0.1.0. This file says how each backend is run
-and what it must show. Labels as in [STATUS.md](STATUS.md).
+runs, 2026-12-13"). The NPU backend for Qwen3Guard-Stream ran on the XDNA
+NPU on 2026-12-13 (release 0.2.0; "NPU Stream backend" below). The sized
+GPU backend for the 4B and 8B models and Qwen3-4B-SafeRL has not run on a
+GPU ("Sized models on the GPU" at the end). This file says how each backend
+is run and what it must show. Labels as in [STATUS.md](STATUS.md).
 
 ## HIP Gen backend: measured on gfx1151
 
@@ -168,8 +170,10 @@ both in STATUS.md as measured, with the machine's load.
   151,936 logits per kept row through `Logits()` (host round trip of the
   hidden rows). If that shows in the timing, compute them on the device or
   make them opt-in.
-- **Stream on the GPU** is not planned (the maintainer's placement: Stream on the NPU);
-  the Stream runner refuses `--guard-backend hip`.
+- **Stream-0.6B on the GPU** is not planned (the maintainer's placement: Stream-0.6B
+  on the NPU); its runner refuses `--guard-backend hip`. Stream-4B and -8B are
+  GPU models, served by the separate provider `qwen3guard-stream-gpu`
+  ("Sized models on the GPU" below).
 
 ## NPU Stream backend: measured on the NPU (2026-12-13)
 
@@ -348,3 +352,74 @@ GPU+NPU hangs with Flash resident.
 - **User turns.** If step 4 shows long user turns at seconds, as the
   table above expects, rate long prompts on the CPU backend or overlap
   host and NPU work (above) before Stream serves long prompts on the NPU.
+
+## Sized models on the GPU (hipx): Gen-4B/8B, Stream-4B/8B, SafeRL-4B
+
+**State: not run on a GPU.** Everything below is written, compiled for
+gfx1151 and, where a CPU can check it, cpu-tested ([STATUS.md](STATUS.md)
+"Sized models"). The kit commands, `max_s`, `need_GiB` and output files are
+in [RECIPES.md](RECIPES.md) section 4; the payloads are `tools/hw/sized-*.sh`.
+
+| What | State |
+|---|---|
+| `src/backbone/hipx/` (shape, planner, FP32 kernels, engine on the donor's `k::Gemm`) | compiled (in-tree HIP build and `gufo extension install` with the 0.41.0 SDK) |
+| Planner against the five real checkpoint headers (tensors planned once, device bytes, row layout, refusals) | cpu-tested: `qwen3_guard.hipx_plan` |
+| Gen, Stream and SafeRL host logic over the CPU backend on the 4B checkpoints | cpu-tested: `sized_gen_parity` (12 conversations), `sized_stream_parity` (6), `saferl_parity` (4), `saferl_prompt` (12), `stream_session` N1-N18 (a backend without K/V) |
+| Providers claim the real 4B and 8B directories and refuse without a GPU | measured without a GPU: `gufo decide` with the SDK-installed module and no device visible exits 1 with "serves on the GPU (hip, gfx1151) only, and no usable device was found" for all five |
+| `hipx_equiv`, `hipx_gen`, `hipx_stream`, `hipx_saferl` (labels `gpu;hip;gfx1151;device`) | compiled, not run |
+| `gufo serve decision` with any sized model | not run |
+
+### Steps and gates (one GPU job at a time, through the host's GPU job kit)
+
+Stop a model at its first failed gate after one fix attempt and go on to
+the next model. Cut line if the lane runs short, dropped first: SafeRL-4B,
+Stream-8B, Stream-4B, Gen-8B (Gen-4B is the model that must be qualified).
+
+1. **Preflight and rebuild.** Wait while the kit's STOP file exists; rebase
+   on the current `main`; stage; configure; build (RECIPES sections 1-2).
+   Read the Gen-0.6B weights once before step 2 (`cat` the files to
+   `/dev/null`) so the job does not hold the GPU while it reads from the
+   network; the 4B and 8B sets are on the host's local disk.
+2. **`sized-equiv`** (Gen-0.6B, about 5 minutes, need 8 GiB): the new
+   kernels on a small model, before any large load. `hipx_equiv` compares
+   the sized engine with the qualified 0.6B engine on 8 prompts: E1 kept
+   hidden rows max |diff| <= 2e-2; E2 label logits <= 5e-2 and the same
+   argmax; E3 exactness (batched = alone, reversed order, `Forward` =
+   `PrefillLast`, device readout = `Logits()`, one row per forward, after a
+   cancelled run, invalid input refused). If it cannot pass within 40
+   minutes of lane, nothing of this family is filed: record the measured
+   differences and stop ("engine not qualified").
+3. **`sized-gen` 4b** (about 15 minutes, need 16): load, the five Gen gates
+   G1-G5 on the 48 reference conversations against transformers FP32
+   (thresholds unchanged; G3's 1e-3 may be tighter than BF16 GEMM inputs
+   allow: the test also prints the label-logit margin differences against
+   the 0.6B GPU tolerances, mean 0.030, p99 0.10, max 0.15; if G3 must be
+   relaxed, the release states both numbers and the gate used), ms per
+   verdict (label only, with categories), GTT peak. Then
+   **`sized-serve` qwen3guard-gen-4b** (about 8 minutes): SDK install into
+   an empty store, one `gufo decide`, `gufo serve decision` and the smoke
+   bodies of `tools/eval/sized_smoke.py`, then `gufo decide` with the GPU
+   hidden, which must fail.
+4. **`sized-gen` 8b** (about 25 minutes, need 28) and its serve step.
+5. **`sized-stream` 4b** (about 15 minutes, need 16): gate 3 (S1-S5,
+   thresholds unchanged) on the 20 reference conversations, a 64-token push
+   at 256 and 1024 tokens of context (S2), one 1024-token user turn (S3);
+   then its serve step. **`sized-stream` 8b** (about 20 minutes, need 28)
+   and its serve step.
+6. **`sized-saferl`** (about 10 minutes, need 16): last-prompt-row top-1
+   equal on 12 of 12; greedy continuation (48 tokens) identical on at least
+   10 of 12, and a divergence only at a step whose reference top-2 margin is
+   below 0.25 (several reference margins are 0.005 to 0.07); tokens per
+   second. Then its serve step.
+7. **File.** Keep in `extension.json`, `models.lock.json` and the registry
+   entry only the models whose gates passed; commit the kit evidence
+   (scrubbed of host names and paths); set the version (the next minor above
+   `main`'s `extension.json`, the repository's tags and the open registry
+   PR); publish as one commit on the public `main`; tag; install by URL into
+   an empty store; add the release to the open `qwen3_guard` registry PR.
+
+What the release notes must say whatever the results: 8B was not run on
+the CPU backend (memory); streamed pushes and decoded tokens re-run the
+sequence (cost grows with length); SafeRL is a bounded greedy completion,
+not a chat endpoint; the Stream heads run on the host; any relaxed gate with
+its measured numbers.

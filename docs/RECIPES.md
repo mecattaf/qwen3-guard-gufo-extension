@@ -67,12 +67,16 @@ picks its fixture from the checkpoint's size; unset or missing is exit 77, skipp
 
 | Variable | Directory under the Library weights |
 |---|---|
+| `GUFO_QWEN3_GUARD_GEN_MODEL` | `gufoext-qwen3guard-gen-0.6b` (the 0.6B tests) |
+| `GUFO_QWEN3_GUARD_STREAM_MODEL` | `gufoext-qwen3guard-stream-0.6b` (the 0.6B tests) |
 | `GUFO_QWEN3_GUARD_SIZED_GEN_MODEL` | `gufoext-qwen3guard-gen-4b` (CPU: 4b only; 8b does not fit 16 GiB) |
 | `GUFO_QWEN3_GUARD_SIZED_STREAM_MODEL` | `gufoext-qwen3guard-stream-4b` |
 | `GUFO_QWEN3_GUARD_SAFERL_MODEL` | `gufoext-qwen3-4b-saferl` |
 
 The Library root is `/opt/models/weights` on HOST (read-only NFS; do not copy weights).
-The CPU subsets of the plan are `--limit 12` (Gen), `--limit 6` (Stream) and `--limit 4` (SafeRL).
+The CPU subsets of the plan, `--limit 12` (Gen), `--limit 6` (Stream) and `--limit 4` (SafeRL), are the
+arguments ctest passes; run a binary directly without `--limit` for its whole fixture. With all five
+variables set, the whole CPU suite took 60 minutes on a shared host (`docs/evidence/2026-12-13-ctest-cpu-sizes.txt`).
 
 ## 4. Device jobs: the kit commands
 
@@ -84,6 +88,12 @@ remote-exec $HOST --cwd $W -- $RT --allow-gpu /dev/dri/renderD128 -- \
   env WAIT=3600 [SIZE=4b|8b | MODEL_ID=<id>] \
   bash --noprofile --norc $K/gpu_job.sh <step-id> $EXT/tools/hw/<payload>.sh <max_s> <need_GiB>
 ```
+
+Launch each job in the background and wait for it to end: a foreground ssh session that is cut takes
+the queued or running job with it. Before `sized-equiv`, read the Gen-0.6B weights once outside the lane
+(`ssh $HOST 'cat /opt/models/weights/gufoext-qwen3guard-gen-0.6b/*.safetensors > /dev/null'`), so the
+job does not hold the GPU while it reads from the network. Every step id starts with `sized-`, so the
+kit's queue counts them as one family.
 
 The command prints the output directory first: `$K/out/<step-id>-<utc>/`.
 The kit takes `max_s` as a hard timeout and `need_GiB` as the memory it must find free.
