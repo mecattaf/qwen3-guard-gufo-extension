@@ -134,7 +134,8 @@ bool ValidRole(std::string_view role) {
 
 std::string Render(std::span<const Message> messages) {
   std::string out;
-  for (const Piece& p : Build(messages).pieces())
+  const Builder b = Build(messages);
+  for (const Piece& p : b.pieces())
     out += p.text;
   return out;
 }
@@ -142,7 +143,8 @@ std::string Render(std::span<const Message> messages) {
 std::vector<std::int32_t> Tokenize(const Tokenizer& tok,
                                    std::span<const Message> messages) {
   std::vector<std::int32_t> ids;
-  for (const Piece& p : Build(messages).pieces()) {
+  const Builder b = Build(messages);
+  for (const Piece& p : b.pieces()) {
     const std::vector<std::int32_t> part =
         p.control ? tok.EncodeTemplate(p.text) : tok.EncodeText(p.text);
     ids.insert(ids.end(), part.begin(), part.end());

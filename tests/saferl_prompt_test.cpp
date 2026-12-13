@@ -150,6 +150,9 @@ int main(int argc, char** argv) {
     const std::vector<Message> msgs = Messages(c);
     const bool same = Render(msgs) == c.member_str("text");
     Expect(same, c.member_str("id") + ": rendered text equals the reference");
+    if (!same && texts == 0)
+      std::printf("got:  [%s]\nwant: [%s]\n", Render(msgs).c_str(),
+                  c.member_str("text").c_str());
     texts += same ? 1 : 0;
   }
   std::printf("text  %d/%zu cases equal\n", texts,
