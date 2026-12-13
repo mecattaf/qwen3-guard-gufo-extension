@@ -3,7 +3,7 @@
 
     python3 -I tools/reference/make_manifest.py --dir tests/fixtures/sizes/gen-4b \
         --kind gen --model-id gufoext-qwen3guard-gen-4b --repo Qwen/Qwen3Guard-Gen-4B \
-        --revision SHA --kit-out compute-host-kit-out-dir --ids-file tests/fixtures/sizes/gen-ids.txt
+        --revision SHA --kit-out gpu-kit/out/<step-dir> --ids-file tests/fixtures/sizes/gen-ids.txt
 """
 import argparse
 import hashlib

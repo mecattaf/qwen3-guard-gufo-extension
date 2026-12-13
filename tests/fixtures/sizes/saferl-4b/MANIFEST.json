@@ -15,7 +15,7 @@
  "python": "3.13.16",
  "threads": 16,
  "precision": "float32 (bf16 weights widened), eager attention",
- "kit_output_dir": "compute-host:/var/tmp/extension-tests/gpu-kit/out/sizes-ref-saferl-4b-20261213T034443Z",
+ "kit_output_dir": "gpu-kit/out/sizes-ref-saferl-4b-20261213T034443Z",
  "reference_json": {
   "sha256": "fb33ef90b469e3ce7ecd17d7d18c99883861996363aa937337416e68fe86664c",
   "bytes": 27397,

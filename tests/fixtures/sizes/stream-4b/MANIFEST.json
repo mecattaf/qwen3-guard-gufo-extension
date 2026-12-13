@@ -15,7 +15,7 @@
  "python": "3.13.12",
  "threads": 16,
  "precision": "float32 (bf16 weights widened), eager attention",
- "kit_output_dir": "compute-host:/var/tmp/extension-tests/gpu-kit/out/sizes-ref-stream-4b-20261213T030201Z",
+ "kit_output_dir": "gpu-kit/out/sizes-ref-stream-4b-20261213T030201Z",
  "reference_json": {
   "sha256": "47991ff19a438f90bd7007629ef6d4632171db1622fcc01ec9d30134dbcb468c",
   "bytes": 512727,
