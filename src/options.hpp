@@ -2,7 +2,7 @@
 //   --guard-backend cpu|hip|npu   backbone backend. Gen's default: hip when
 //                                 the build has it and a gfx1151 GPU is
 //                                 present, else cpu (Gen refuses npu).
-//                                 Stream's default: cpu; npu as --npu
+//                                 Stream: npu only (the default; --npu is the same)
 //   --npu                         qwen3guard-stream on the XDNA NPU; fails
 //                                 with a clear message when no NPU is found
 //                                 (the convention of gufo's own NPU models)
@@ -43,10 +43,13 @@ bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
                          bool* backend_given = nullptr);
 
 // Stream's backend: npu with --npu (an error with --guard-backend naming
-// another), else --guard-backend, else cpu. hip is refused here (it keeps no
-// K/V between calls). Returns false with *error.
+// another), else --guard-backend, else npu. hip is refused here (it keeps no
+// K/V between calls), and so is cpu unless `allow_cpu` (the tests' reference
+// runs; the shipped provider never sets it, and then the default is npu).
+// Returns false with *error.
 bool ReadStreamBackend(const gufo::ext::ParsedOptions& options,
-                       backbone::BackboneOptions* out, std::string* error);
+                       backbone::BackboneOptions* out, std::string* error,
+                       bool allow_cpu = false);
 
 // Gen's backend: the one named when `given`; otherwise hip when the build has
 // it (factories.hip) and factories.hip_devices() finds a usable GPU, else

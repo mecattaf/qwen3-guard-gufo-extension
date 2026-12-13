@@ -33,9 +33,10 @@ private:
 
 std::unique_ptr<gufo::ext::DecisionRunner> CreateStreamRunner(
     const gufo::ext::DecisionRunnerOptions& options, std::string* error,
-    const backbone::BackendFactories& factories) {
+    const backbone::BackendFactories& factories, bool allow_cpu) {
   StreamModel::Options mo;
-  if (!ReadStreamBackend(options.provider_options, &mo.backbone, error))
+  if (!ReadStreamBackend(options.provider_options, &mo.backbone, error,
+                         allow_cpu))
     return nullptr;
   mo.factories = factories;
   StreamLimitOptions lo;
