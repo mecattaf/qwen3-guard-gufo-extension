@@ -1,6 +1,6 @@
 // Provider qwen3-saferl: Qwen3-4B-SafeRL as a bounded greedy completion on
-// the decision endpoint. Owner: gs-saferl (P6). This revision is the P1 stub:
-// it registers the provider (probe, resolve) with a runner that refuses.
+// the decision endpoint (GPU only). Owner: gs-saferl (P6). Request and reply:
+// request.hpp. Not an OpenAI chat endpoint.
 #pragma once
 
 #include <gufo/ext/registry.hpp>
