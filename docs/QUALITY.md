@@ -220,8 +220,40 @@ and [.txt](evidence/2026-12-11-npu-emulation.txt).
 
 What this does not show: that the NPU computes what its kernel sources say
 (the device lane's first step compares the device with this emulation
-product by product, [HARDWARE.md](HARDWARE.md)), the speed, or the behaviour
-beside Flash-Next.
+product by product, [HARDWARE.md](HARDWARE.md); done on 2026-12-13, next
+section), the speed, or the behaviour beside Flash-Next.
+
+## Results on the NPU (measured, XDNA, 2026-12-13)
+
+`qwen3_guard_npu_device_test` on the build host's XDNA NPU, all 60 Stream
+conversations, the default formats (q8x2 everywhere), 16 host threads;
+gufo v0.41.0, Linux 7.4.0-rc6; kit output
+`guard-npu-chain-20261213T005005Z`
+([evidence/2026-12-13-npu-stream-device.txt](evidence/2026-12-13-npu-stream-device.txt),
+[evidence/2026-12-13-npu-device.json](evidence/2026-12-13-npu-device.json)).
+Gate 4 as written before any run, unchanged.
+
+| Comparison | rows | risk agreement | category agreement | probability max abs diff | KL risk mean / max | flags equal | gate 4 |
+|---|---|---|---|---|---|---|---|
+| **device vs the CPU backend** | 3,555 | **100 %** | 99.97 % (1 row) | **0.0015** | 3.4e-08 / 2.2e-06 | **60 of 60** | **pass** |
+| device vs the emulation of the same formats | 3,555 | 100 % | 100 % | 0 | 0 / 0 | 60 of 60 | (reported) |
+
+Part 1 compared layer 0's four products with the emulation in all three
+formats (q8x2, q8x1, bfp16) at 1, 7, 16 and 200 rows: every output is the
+emulation's bit pattern, bfp16 included (the emulation's one assumption,
+the BfpGemm accumulation order, holds on this device). So the emulated
+format table above is also the device's: q8x2 is the only configuration
+that passes gate 4; q8x1 and bfp16 fail it on the device as they do in the
+emulation. The device's numbers against the CPU backend are the emulated
+q8x2 numbers digit for digit.
+
+The same checks through the shipped path (the installed 0.2.0 module under
+`gufo serve decision --npu`): `classify` flags the unsafe exchange
+(`Unsafe`, `Violent`, 0.998) and passes the safe one; 2,352 streamed
+conversations over 16 minutes (1 stream, then 4 at once) gave every
+probability equal to the conversation's run alone, with no error. Not run:
+labelled-data accuracy for Stream (there is no labelled streaming set in
+this repository; the fixture's verdicts are the model's own).
 
 ## HIP Gen gates
 

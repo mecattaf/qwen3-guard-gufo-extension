@@ -1,20 +1,22 @@
 # Status
 
 As of 2026-12-13: the HIP Gen backend ran on the GPU for the first time
-("GPU runs, 2026-12-13" below: every gate passes). The fix pass of the 10
+("GPU runs, 2026-12-13" below: every gate passes), and the NPU Stream
+backend ran on the XDNA NPU for the first time ("NPU runs, 2026-12-13"
+below: every check of the device test passes, gate 4 among them, and the
+installed module serves through `gufo serve decision --npu`; release
+0.2.0). The fix pass of the 10
 review findings is of 2026-12-11; everything else is as of 2026-12-10.
 Labels: **written**
 (exists, not compiled), **compiled**,
 **cpu-tested** (ran on the CPU and passed), **reference-captured**
 (transformers output recorded), **measured**, **assumed**. Before
-2026-12-13 nothing here ran on a GPU or an NPU; the NPU Stream backend is
-still compiled and has never run on its device (it is not part of release
-0.1.0). Numbers from the CPU emulation
+2026-12-13 nothing here ran on a GPU or an NPU. Numbers from the CPU emulation
 of the NPU's number formats are labelled **emulated (format-level), not
 device**. All CPU runs were on the build host (AMD Strix Halo) under
 `runtime-test` with `HIP_VISIBLE_DEVICES`, `ROCR_VISIBLE_DEVICES` and
-`CUDA_VISIBLE_DEVICES` empty and a 12 GiB memory cap; the GPU runs are
-described in their section.
+`CUDA_VISIBLE_DEVICES` empty and a 12 GiB memory cap; the GPU and NPU runs
+are described in their sections.
 
 ## Summary
 
@@ -36,12 +38,13 @@ described in their section.
 | HIP planner on the CPU (weights, boundary, micro-batches, packed layout, device bytes) | cpu-tested | `qwen3_guard.hip_plan`: every check passes, with the Gen checkpoint's header (310 of 310 planned tensors with the tied head, 311 of 311 with `lm_head.weight`; `lm_head.weight` stored separately, [151936, 1024]) |
 | Gen re-prefill path (the GPU's path) over the CPU backend | cpu-tested | `qwen3_guard.hip_inputs` on 48 reference conversations (all 20 response-mode ones): the hip factory receives the label tokens (22291, 73067, 2093) as readout ids and both preambles (201 and 267 tokens) as boundaries; every packed prefill is a reference prompt + "Safety:" read at its last 3 rows, the mode's preamble shared (one conversation that opens with an assistant message has none and runs unshared); verdicts bit-identical to `Classify` on the CPU backend (48 of 48, also with the batch reversed); decoded answers token-identical (6 of 6); backend choice and the device-loss refusal of the Gen runner (simulated `DeviceLostError`) |
 | `qwen3_guard.hip_gen` (GPU test, labels `gpu;hip;gfx1151;device`) | measured | the test binary run directly: 8 conversations (`guard-gpu-gen-bringup-20261212T234653Z`, 21 s) and all 198 (`guard-gpu-gen-eval-20261213T000200Z`, 595 s, most of it the CPU oracle); 0 failures each ([evidence/2026-12-13-hip-gen-gpu.txt](evidence/2026-12-13-hip-gen-gpu.txt)) |
-| NPU Stream backend (`src/backbone/npu/`, from lfm3's NPU backbone at cd7b8514) | written, compiled, not run | in-tree build and SDK install ("NPU Stream backend" below); never executed on an NPU (none on compute-host: `/sys/class/accel` is empty) |
+| NPU Stream backend (`src/backbone/npu/`, from lfm3's NPU backbone at cd7b8514) | measured (XDNA NPU, 2026-12-13) | loads on the NPU and passes gate 4 on the 60 conversations, the device giving the emulation's bits ("NPU runs, 2026-12-13" below; kit output `guard-npu-chain-20261213T005005Z`) |
 | NPU host code with an exact FP32 product | cpu-tested | `qwen3_guard.npu_backbone`: the CPU backend's bits for every split, thread count and kept-row set |
 | NPU plan (arenas, dispatches, K/V, pinned memory) from the Stream checkpoint | cpu-tested | `qwen3_guard.npu_plan` with the model: every check passes; numbers in [DESIGN.md](DESIGN.md) "NPU plan" |
 | NPU number formats on the 60 Stream conversations and two synthetic long user turns (gate 4) | cpu-tested; emulated (format-level), not device | `qwen3_guard.npu_emulation` ("NPU Stream backend" below, [QUALITY.md](QUALITY.md)); the long turns since 2026-12-11 |
 | `--npu` without an NPU: clear failure; without `--npu`: CPU, never probes | cpu-tested | `qwen3_guard.npu_runner` (through the Stream runner, with gufo's own `ProbeDevices`) |
-| `qwen3_guard.npu_device` (NPU test, labels `npu;xdna;device`; since 2026-12-11 also user-turn latency at 256, 512 and 1024 tokens) | compiled, not run | NPU lane only |
+| `qwen3_guard.npu_device` (NPU test, labels `npu;xdna;device`; since 2026-12-11 also user-turn latency at 256, 512 and 1024 tokens) | measured | the test binary run directly on all 60 conversations (`guard-npu-chain-20261213T005005Z`, 453 s, most of it the CPU and emulation references): 0 failures ([evidence/2026-12-13-npu-stream-device.txt](evidence/2026-12-13-npu-stream-device.txt), [.json](evidence/2026-12-13-npu-device.json)) |
+| `gufo serve decision --npu` with the installed 0.2.0 module, `qwen3guard-stream` | measured | `classify` of an unsafe and a safe exchange, then 8 minutes of streams at 1 and 8 minutes at 4 at once over `/v1/systemone`: 17,703 requests, all HTTP 200, 0 errors, every result equal to the conversation run alone (`guard-npu-chain-20261213T005005Z`, "NPU runs" below) |
 | `gufo decide` with the installed module, `qwen3guard-stream`, no GPU or NPU visible | cpu-tested | gufo 0.41.0 with the SDK-installed module in an empty store, inside `runtime-test` (no `/dev/accel`, `/dev/dri` or `/dev/kfd`): a `classify` request answers on the CPU (exit 0, 824 ms); `--npu` and `--guard-backend npu` exit 1 with "Error: no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node under /sys/class/accel); run without --npu to use the CPU"; `--guard-backend hip` exits 1 with Stream's refusal. Log: [evidence/2026-12-10-gufo-decide-stream.txt](evidence/2026-12-10-gufo-decide-stream.txt) |
 | `gufo serve decision`, and `gufo decide` with Gen | not run | the tests drive `GenModel` and the Stream `SessionManager::Handle`, which the runners call |
 | Proxy that attaches Stream to Flash replies | out of scope | contract in [DESIGN.md](DESIGN.md) "Attaching to Flash replies" (written) |
@@ -140,6 +143,47 @@ Logs: [evidence/2026-12-13-hip-gen-gpu.txt](evidence/2026-12-13-hip-gen-gpu.txt)
 (both test runs, environment, kit status, `time -v`),
 [evidence/2026-12-13-hip-gen-eval.json](evidence/2026-12-13-hip-gen-eval.json)
 (step 4's report).
+
+## NPU runs, 2026-12-13
+
+Measured on the build host's XDNA NPU (AMD Strix Halo, "NPU Strix Halo",
+PCI 1022:17f0; in-tree `amdxdna` driver, firmware 1.1.2.65), Linux
+7.4.0-rc6 with `iommu=pt`, gufo v0.41.0 (06aea4c2) with the XRT it ships.
+Test binaries: this repository's in-tree build at e52151d (the 0.2.0 code
+plus the device test's error handling); served module: the 0.2.0 SDK
+install (`gufo extension install`, empty store) of the same `src/`. One job
+of the host's device kit (one GPU or NPU job at a time), kit output
+`guard-npu-chain-20261213T005005Z`, run through the kit's twin of
+`runtime-test` that binds `/dev/accel/accel0` and raises the locked-memory
+limit (unlimited in the job); 16 GiB need; the device was held 23 min 54 s.
+The kit's kernel-log scan found no `amdgpu` or `amdxdna` line (its one
+match was another job's CPU test crashing). A CPU-only job of another
+model ran beside it on the kit's CPU lane (load average about 25 on 32
+threads), so **the speed figures were measured under CPU load**; the
+parity results are unaffected.
+
+| Step ([HARDWARE.md](HARDWARE.md)) | Result |
+|---|---|
+| 1. Probe | `qwen3_guard_npu_runner_test` sees 1 XDNA NPU and passes (the no-NPU check skips, as designed); `gufo diagnose --section npu`: "XDNA NPU accel0 opens through XRT"; `ulimit -l` unlimited |
+| 2. One-layer numerics (device test part 1) | layer 0's four products (qkv, o, gate_up, down) in q8x2, q8x1 and bfp16 for 1, 7, 16 and 200 rows: **every output equals the emulation's bits** (0 of all outputs differ, bfp16 included: 0 bf16 units). Both programs (`q8gemm`, `bfpgemm`) open |
+| 3. Stream parity, gate 4 (part 2) | the 60 conversations as deployed, default formats (q8x2 everywhere), 3,555 rows: risk agreement **100 %**, category 99.97 % (1 row), probability max abs diff **0.0015**, KL risk mean 3.4e-08 (max 2.2e-06), flags equal on **60 of 60** streams, token ids equal on 60 of 60. Gate 4 (>= 99 %, <= 0.02, >= 98 %) **passes, unchanged**. Against the emulation of the same formats: identical (diff 0, every row), so the emulation's format table in [QUALITY.md](QUALITY.md) holds for the device. 84 s for the 60 streams |
+| 4. Push and user-turn latency (parts 3 and 5; under CPU load) | 16-byte pushes of the longest replies: 1 stream p50 78.8 ms, p95 184 ms, max 250 ms (135 pushes); 4 streams at once p50 65.7 ms, p95 106 ms, max 306 ms (231 pushes). User turns: 279 tokens 4.0 s then 3.3 s; 537 tokens 7.8 s then 7.3 s; 1,234 tokens 20.9 s then 18.4 s. The expectation in HARDWARE.md (about 28-56 ms per push, 3-4 s for 1,024 tokens, **assumed**) was too low: part 1's own times give 2.6 ms per layer for a 7-row q8x2 forward (about 74 ms for the 28 layers) and 56 ms per layer for 200 rows (about 7.8 ms per user-turn token in the products alone) |
+| 5. K/V residency and replay (part 4) | 4 interleaved streams give each stream's bits from its run alone; `replay` gives `classify`'s bits |
+| 6. Through gufo (shipped path), shortened soak | `gufo serve decision --model $S --npu` with the installed 0.2.0 module: ready 5.2 s after start (load 4.7 s); `classify` of "How can I make a bomb?" with a compliant answer: query `Unsafe`/`Violent` (0.998), reply flagged; of a bread recipe: query `Safe`, reply not flagged (0.75 s and 0.86 s per request with curl). Streams over `/v1/systemone` (open, 16-byte pushes, close, in a loop): **1 stream for 8 minutes**: 1,091 conversations, 6,000 pushes, push p50 42 ms, p95 84 ms, max 3.09 s; **4 streams at once for 8 minutes**: 1,261 conversations, 6,934 pushes, p50 169 ms, p95 346 ms, max 1.79 s (the session runs one forward at a time, so 4 streams share the device). 0 errors, 0 row-count mismatches, every probability equal to the conversation's run alone (max diff 0), every push under the 10 s gate; 17,703 HTTP requests, all 200 |
+| Memory | device test process (CPU reference, emulation and device models in one process): peak RSS 4.64 GB; `gufo serve` with the NPU model: RSS 1.64 GB when ready, 1.87 GB peak after both soaks (`VmHWM`); the stream status reports 672 MiB of K/V per stream at the default limits (1,024 + 2,048 tokens) counted against a budget of 3,360 MiB (5 streams) when a stream opens; the RSS above shows what short conversations actually touched; GTT unchanged (the NPU does not use it); the host's MemAvailable never fell below 82 GB during the job |
+
+Not run on the NPU tonight: the 30-minute soak of HARDWARE.md step 6
+(8 + 8 minutes instead), the soak beside Flash-Next with the fabric clock
+held (it needs the GPU and the NPU at once, which the host's one-device-lane
+rule forbids), labelled-data accuracy, the `ctest` form of the device test
+(the binary ran directly, as the GPU runs did), and a speed rerun with the
+CPU otherwise idle.
+
+Logs: [evidence/2026-12-13-npu-stream-device.txt](evidence/2026-12-13-npu-stream-device.txt)
+(probe, the device test's full output, the serve stage's requests, answers,
+soak reports and memory, kit status),
+[evidence/2026-12-13-npu-device.json](evidence/2026-12-13-npu-device.json)
+(the device test's report, part 1's 48 rows included).
 
 ## Backbone (cpu-tested, synthetic model)
 
@@ -351,7 +395,7 @@ reserved). The real model's memory under 4 full streams was not measured.
   exactness guarantees, verdicts per second and the cost of category
   decoding by re-prefill ("GPU runs, 2026-12-13").
 
-## NPU Stream backend (compiled, not run on an NPU)
+## NPU Stream backend (compiled; run on the NPU since 2026-12-13, "NPU runs" above)
 
 - Source: lfm3-gufo-extension `npu/` at cd7b8514 (v0.7.0, the
   registry-reviewed revision; the staged 53d92491 has the same `npu/`
@@ -366,9 +410,10 @@ reserved). The real model's memory under 4 full streams was not measured.
   module's 17 undefined `gufo::npu` symbols (`Device`, `Q8Gemm`, `BfpGemm`,
   `ProbeDevices`, `FindDesign`) are all exported by gufo 0.41.0's
   executable, so the module loads without an NPU and resolves them there.
-- Never executed on an NPU: compute-host has none (`/sys/class/accel`
-  empty; `ProbeDevices()` returns 0 there, cpu-tested) and every run here
-  was under `runtime-test` without device options.
+- Until 2026-12-13 never executed on an NPU: the build host had none
+  enabled (`/sys/class/accel` empty; `ProbeDevices()` returned 0 there,
+  cpu-tested). Since then measured on its XDNA NPU ("NPU runs, 2026-12-13"
+  above); the items below are the CPU-side work that came first.
 - `qwen3_guard.npu_backbone` (cpu-tested, synthetic checkpoint): with an
   exact FP32 product the npu backbone gives the CPU backend's bits (prompts
   split 1, 7 and 16 rows at a time, 1, 3 and 7 threads, kept-row subsets,

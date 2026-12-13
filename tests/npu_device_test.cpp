@@ -1,7 +1,8 @@
 // NPU lane only (docs/HARDWARE.md; labels npu;xdna): Qwen3Guard-Stream-0.6B
-// on the XDNA NPU. Written and compiled; never run (no NPU on the build
-// machine). Skips with 77 when gufo::npu::ProbeDevices() finds no NPU or
-// GUFO_QWEN3_GUARD_STREAM_MODEL is not set.
+// on the XDNA NPU. First run on 2026-12-13: 0 failures on the 60
+// conversations (docs/STATUS.md "NPU runs"). Skips with 77 when
+// gufo::npu::ProbeDevices() finds no NPU or GUFO_QWEN3_GUARD_STREAM_MODEL is
+// not set.
 //   1. One-layer numerics: layer 0's four products in q8x2, q8x1 and bfp16
 //      on the device against the emulation (EmulatedGemm) and exact fp32,
 //      for 1, 7, 16 and 200 rows. Gates: Q8 formats bit-identical to the

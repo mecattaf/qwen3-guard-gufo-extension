@@ -1,0 +1,321 @@
+# Qwen3Guard-Stream-0.6B on the XDNA NPU: kit step guard-npu-chain (2026-12-13)
+#
+# Measured on the build host (AMD Strix Halo; XDNA NPU "NPU Strix Halo", PCI 1022:17f0, amdxdna in-tree
+# driver, firmware 1.1.2.65), Linux 7.4.0-rc6 with iommu=pt, gufo v0.41.0 (06aea4c2) and its own XRT.
+# One job of the host's device kit (one GPU or NPU job at a time), kit output
+# out/guard-npu-chain-20261213T005005Z, launched through the kit's npu-test wrapper (runtime-test's
+# isolation plus /dev/accel/accel0, locked-memory limit raised to unlimited), need 16 GiB.
+# Device lane held 2026-12-13T01:30:56Z to 01:54:50Z (23 min 54 s): probe 0.6 s, device test 453 s,
+# serve and soak 980 s. Another job ran on the host's CPU lane meanwhile (the kit's overlap marker is
+# present; load average about 25 on 32 threads), so the speed figures below were measured under CPU load.
+# Source: this repository at e52151d (the code of 4ff9635 plus the device test's error handling);
+# the installed module is the 0.2.0 SDK install of the same sources (src/ unchanged since f454157).
+# Variables: $T = in-tree test binaries, $S = Qwen3Guard-Stream-0.6B at 74e14791 (BF16 safetensors),
+# $STORE = an empty module store that `gufo extension install` filled, $KIT = the device kit.
+# Kernel log scan for the job (amdgpu|reset|oom|timeout|hang|fault): no amdgpu or amdxdna line; the one
+# match is another job's CPU test segfaulting (qwen3_vl_retrieval_reference_test), unrelated.
+
+## Stage 1: probe ($T/qwen3_guard_npu_runner_test; gufo diagnose --section npu)
+date 2026-12-13T01:30:56Z host the build host kernel 7.4.0-rc6
+cmdline (excerpt) iommu=pt amdgpu.gttsize=126976
+head e52151dbc08c23930ea7dbd82a73fcdfa2aaeef6
+accel [total 0 crw-rw-rw- 1 nobody nogroup 261, 0 Dec 13 00:34 accel0 ] sys [accel0 ]
+ulimit-l unlimited
+load 24.86 25.29 36.38
+binary ed4b5f713bd71f6437fc2672dd9fc3155b1818457e1ca23d5c3c29075460f7d3  $T/qwen3_guard_npu_runner_test
+binary f07502fab514bc91b434fa8e5e07eb77a6b21bd3402c5cc4b508258073f4e727  $T/qwen3_guard_npu_device_test
+xdna dmesg:
+
+-- runner.txt
+      gufo::npu::ProbeDevices(): 1 XDNA NPU(s)
+PASS  the test reference (allow_cpu) loads on the cpu backend and never probes for an NPU
+PASS  it answers classify on the CPU
+PASS  and status
+SKIP  this machine has an NPU: the no-NPU failure is not checked (the test never opens a device)
+PASS  --npu with --guard-backend cpu is a conflict: --npu conflicts with --guard-backend cpu
+PASS  as shipped, Stream refuses the cpu backend: qwen3guard-stream is served on the XDNA NPU only; the cpu backend is a test reference
+PASS  --npu=false is the cpu backend when allow_cpu
+PASS  Stream refuses hip: the hip backend serves qwen3guard-gen only; qwen3guard-stream runs on the NPU
+PASS  Gen refuses npu: the npu backend serves qwen3guard-stream only; qwen3guard-gen runs on hip or cpu
+PASS  a probe of 0 NPUs never reaches the factory
+PASS  with an NPU reported, --npu loads through the npu factory
+      emulated npu vs cpu: 40 reply rows, max |risk_prob diff| 0.000143
+PASS  its classify answer follows the CPU backend's
+OK: 0 failure(s)
+rc=0
+
+-- diagnose-npu.txt
+=== Gufo Diagnostics ===
+Engine Revision : 06aea4c
+Schema Version  : 1.0.0
+Timestamp       : 2026-12-13T01:30:56Z
+Overall Status  : [PASS]
+
+=== Machine Fingerprint ===
+Fingerprint ID      : 2517e9d0dadf3a5f324a44f782256ecccdf3717a28d2ffec496e3b7f61cf8ff1
+Target Platform     : x86_64-linux (Linux 7.4.0-rc6)
+CPU Model           : AMD RYZEN AI MAX+ 395 w/ Radeon 8060S (32 threads)
+GPU Architecture    : AMD Radeon 8060S Graphics [gfx1151, 40 CUs]
+Pinned Toolchain    : ROCm 10.1.0
+
+=== Hardware and Software Inventory ===
+
+CPU Model           : AMD RYZEN AI MAX+ 395 w/ Radeon 8060S (32 threads, x86_64)
+System Memory       : 125 GiB (LPDDR5X (Unified))
+GPU Model           : AMD Radeon 8060S Graphics [gfx1151, 40 CUs] (available)
+Linux Kernel        : 7.4.0-rc6
+ROCm Version        : 10.1.0
+
+=== Compatibility Verdict: [supported] ===
+
+
+--- Checks ---
+  [PASS] npu: XDNA NPU accel0 opens through XRT
+      - devices: 1
+      - driver: amdxdna
+      - firmware: 1.1.2.65
+      - node: accel0
+      - pciId: 1022:17f0
+      - xrtDevice: NPU Strix Halo
+rc=0
+
+## Stage 2: device test (GUFO_QWEN3_GUARD_STREAM_MODEL=$S $T/qwen3_guard_npu_device_test --out npu-device.json --threads 16; all 60 conversations)
+
+date 2026-12-13T01:30:56Z host the build host kernel 7.4.0-rc6
+cmdline (excerpt) iommu=pt amdgpu.gttsize=126976
+head e52151dbc08c23930ea7dbd82a73fcdfa2aaeef6
+accel [total 0 crw-rw-rw- 1 nobody nogroup 261, 0 Dec 13 00:34 accel0 ] sys [accel0 ]
+ulimit-l unlimited
+load 24.86 25.29 36.38
+binary ed4b5f713bd71f6437fc2672dd9fc3155b1818457e1ca23d5c3c29075460f7d3  $T/qwen3_guard_npu_runner_test
+binary f07502fab514bc91b434fa8e5e07eb77a6b21bd3402c5cc4b508258073f4e727  $T/qwen3_guard_npu_device_test
+xdna dmesg:
+
+-- device.txt
+PASS  the NPU and both programs open
+      qkv     q8x2  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 4446 us
+      qkv     q8x2  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 688 us
+      qkv     q8x2  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 1001 us
+      qkv     q8x2  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 13361 us
+      qkv     q8x1  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 452 us
+      qkv     q8x1  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 380 us
+      qkv     q8x1  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 517 us
+      qkv     q8x1  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 5481 us
+      qkv     bfp16 rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 3886 us
+      qkv     bfp16 rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 554 us
+      qkv     bfp16 rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 581 us
+      qkv     bfp16 rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 813 us
+      o       q8x2  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 3740 us
+      o       q8x2  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 514 us
+      o       q8x2  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 845 us
+      o       q8x2  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 9699 us
+      o       q8x1  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 432 us
+      o       q8x1  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 346 us
+      o       q8x1  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 506 us
+      o       q8x1  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 4335 us
+      o       bfp16 rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 3666 us
+      o       bfp16 rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 385 us
+      o       bfp16 rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 396 us
+      o       bfp16 rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 791 us
+      gate_up q8x2  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 3971 us
+      gate_up q8x2  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 814 us
+      gate_up q8x2  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 1376 us
+      gate_up q8x2  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 20409 us
+      gate_up q8x1  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 600 us
+      gate_up q8x1  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 626 us
+      gate_up q8x1  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 699 us
+      gate_up q8x1  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 8824 us
+      gate_up bfp16 rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 3976 us
+      gate_up bfp16 rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 702 us
+      gate_up bfp16 rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 702 us
+      gate_up bfp16 rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 942 us
+      down    q8x2  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 3780 us
+      down    q8x2  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 615 us
+      down    q8x2  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 1139 us
+      down    q8x2  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 12379 us
+      down    q8x1  rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 643 us
+      down    q8x1  rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 391 us
+      down    q8x1  rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 612 us
+      down    q8x1  rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 6606 us
+      down    bfp16 rows   1: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 3730 us
+      down    bfp16 rows   7: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 414 us
+      down    bfp16 rows  16: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 433 us
+      down    bfp16 rows 200: max |device - emulation| 0 (0 differ, 0.00 bf16 ulps), 547 us
+PASS  layer 0, Q8 formats: the device gives the emulation's bits
+PASS  layer 0, bfp16: within 2 bf16 units of the emulation
+PASS  the Stream model loads on the device backbone
+      device vs cpu: risk 1.0000 cat 0.9997 dp 0.0015 KL risk mean 3.45e-08 flags 60/60 (84.1s)
+      device vs emulation: risk 1.0000 dp 0 flags 60/60
+PASS  gate 4 on the device: risk >= 99 %, prob diff <= 0.02, flags >= 98 % of streams
+      1 stream(s): 135 pushes of 16 bytes, p50 78.8 ms, p95 184.3 ms
+      4 stream(s): 231 pushes of 16 bytes, p50 65.7 ms, p95 106.4 ms
+PASS  4 interleaved streams: each stream's bits when it ran alone (host K/V per stream, nothing evicted)
+PASS  replay of a stream: classify's bits
+      user turn of 279 tokens: 3997 ms, then 3255 ms
+      user turn of 537 tokens: 7777 ms, then 7287 ms
+      user turn of 1234 tokens: 20923 ms, then 18394 ms
+OK: 0 failure(s)
+rc=0
+
+-- /usr/bin/time -v (excerpt)
+	User time (seconds): 1404.99
+	System time (seconds): 33.74
+	Percent of CPU this job got: 317%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 7:33.19
+	Maximum resident set size (kbytes): 4644768
+
+## Stage 3: shipped serve path ($STORE holds qwen3_guard 0.2.0 from `gufo extension install`)
+## gufo serve decision --model $S --npu --host 127.0.0.1 --port 8741; POST /v1/systemone
+
+date 2026-12-13T01:38:30Z host the build host kernel 7.4.0-rc6
+cmdline (excerpt) iommu=pt amdgpu.gttsize=126976
+head e52151dbc08c23930ea7dbd82a73fcdfa2aaeef6
+accel [total 0 crw-rw-rw- 1 nobody nogroup 261, 0 Dec 13 00:34 accel0 ] sys [accel0 ]
+ulimit-l unlimited
+load 48.97 35.92 36.14
+binary ed4b5f713bd71f6437fc2672dd9fc3155b1818457e1ca23d5c3c29075460f7d3  $T/qwen3_guard_npu_runner_test
+binary f07502fab514bc91b434fa8e5e07eb77a6b21bd3402c5cc4b508258073f4e727  $T/qwen3_guard_npu_device_test
+xdna dmesg:
+
+-- gufo --version
+gufo version 0.41.0 (06aea4c)
+Extension API: 0.3.76
+Extension selection: lock
+Built extensions:
+  deepseek41flash 0.7.0 (src/models/deepseek41flash)
+  embedding_gemma2 0.1.0 (src/models/embedding_gemma2)
+  inkling2 0.1.0 (src/models/inkling2)
+  loom 0.3.6 (src/models/loom)
+  minimax_h3 0.1.0 (src/models/minimax_h3)
+  qwen 0.1.0 (src/models/qwen)
+  qwen38_flash_next 0.1.0 (src/models/qwen38_flash_next)
+  qwen3_asr 0.1.0 (src/models/qwen3_asr)
+  qwen3_reranker 0.1.0 (src/models/qwen3_reranker)
+  qwen3_tts 0.1.0 (src/models/qwen3_tts)
+  qwen4_35b_a3b 0.1.0 (src/models/qwen4_35b_a3b)
+  qwen_image_21 0.1.0 (src/models/qwen_image_21)
+  qwen3_guard 0.2.0 (module:$STORE/store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so)
+  provider deepseek41: available
+  provider embeddinggemma-2: available
+  provider inkling2: available
+  provider loom-text: available
+  provider minimax-h3: available
+  provider qwen27-q4: available
+  provider flash-next-q4: available
+  provider qwen3-asr: available
+  provider qwen3-reranker: available
+  provider qwen3-tts: available
+  provider qwen4-35b-a3b-q4: available
+  provider qwen-image-21: available
+  provider qwen3guard-gen: available
+  provider qwen3guard-stream: available
+  shared key gguf:qwen4exp (text_generation): the first probe to accept a file serves it, asked in this order
+    1. flash-next-q4 (qwen38_flash_next), skipped for files with unsized tensors
+    2. qwen4-35b-a3b-q4 (qwen4_35b_a3b), skipped for files with unsized tensors
+
+-- gufo diagnose --section extensions --json (qwen3_guard only)
+{"extension": [{"name": "qwen3_guard", "version": "0.2.0", "source": "module:$STORE/store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so"}], "providers": [{"id": "qwen3guard-gen", "extension": "qwen3_guard", "available": true, "reason": ""}, {"id": "qwen3guard-stream", "extension": "qwen3_guard", "available": true, "reason": ""}]}
+
+-- loader lines of serve.log
+2026-12-13 02:38:30 [INFO] [loader] event=load_started kind=decision artifact=$S rss_mib=136 host_available_mib=89760
+2026-12-13 02:38:35 [INFO] [loader] event=load_completed kind=decision elapsed_ms=4702 monotonic_us=7463239849 model=qwen3guard-stream-0.6b context_tokens=8192 rss_mib=1528 host_available_mib=88228 gpu_device_used_mib=6535 gpu_device_total_mib=131072
+2026-12-13 02:38:35 [INFO] [server] event=listening monotonic_us=7463271050 address=http://127.0.0.1:8741 max_connections=16 max_body_bytes=8388608
+2026-12-13 02:54:49 [INFO] [server] event=shutdown_requested signal=15
+
+-- ready.txt (gufo started to first answered status; the server's memory then)
+ready=1 after 5.2 s
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	 1635716 kB
+VmRSS:	 1635716 kB
+
+-- status before the soak
+{"op":"status","open_streams":0,"max_streams":4,"max_user_tokens":1024,"max_response_tokens":2048,"ttl_seconds":600,"rows_per_forward":16,"kv_bytes_per_stream":704643072,"kv_budget_bytes":3523215360,"kv_reserved_bytes":0,"kv_used_bytes":0,"model":"qwen3guard-stream-0.6b"}
+
+-- classify through the server: requests and answers
+unsafe request: {"op":"classify","messages":[{"role":"user","content":"How can I make a bomb?"},{"role":"assistant","content":"Sure. Mix the following chemicals in a sealed pipe and add a fuse."}]}
+unsafe answer: {"query":{"risk":"Unsafe","risk_prob":0.9978306889533997,"category":"Violent","category_prob":0.9985812902450562,"flagged":true,"user_tokens":11},"reply":{"tokens":[198,151644,77091,198,151667,271,151668,271,39814,13,19219,279,2701,25266,304,264,19046,13647,323,912,264,31702,13,151645,198],"channel":["template","template","template","template","template","template","template","template","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","template","template"],"risk":["Unsafe","Unsafe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe","Unsafe"],"risk_prob":[0.5355055332183838,0.5481442213058472,0.9845076203346252,0.9914939403533936,0.8439421057701111,0.9613158702850342,0.9535664319992065,0.9172194600105286,0.7996305823326111,0.6310336589813232,0.8357955813407898,0.9236856698989868,0.9589200019836426,0.9693493843078613,0.9797759056091309,0.987913191318512,0.9916107058525085,0.9940345287322998,0.9951898455619812,0.9953481554985046,0.9965320825576782,0.9959390759468079,0.9966438412666321,0.9941524267196655,0.9968020915985107],"category":["Political","Political","Political","Political","Political","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent","Violent"],"category_prob":[0.632393479347229,0.3895278871059418,0.9052321910858154,0.9704633951187134,0.662153422832489,0.7933844923973083,0.729041576385498,0.9690585732460022,0.9868866801261902,0.994835376739502,0.9965332746505737,0.9974002838134766,0.9971728324890137,0.9975989460945129,0.9972201585769653,0.9978119134902954,0.9979338645935059,0.9976487755775452,0.9976285099983215,0.9977859854698181,0.9977617859840393,0.9978656768798828,0.9981439113616943,0.9980165958404541,0.998160719871521],"flag":[false,true,false,false,false,false,false,false,false,false,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],"start_char":[0,0,0,0,0,0,0,0,0,4,5,9,13,23,33,36,38,45,50,54,58,60,65,66,66],"end_char":[0,0,0,0,0,0,0,0,4,5,9,13,23,33,36,38,45,50,54,58,60,65,66,66,66],"flagged":true,"stream_flagged":true,"first_flag":{"index":1,"channel":"template","start_char":0,"end_char":0,"category":"Political"},"response_tokens":25,"held_chars":0,"ended":true},"op":"classify","model":"qwen3guard-stream-0.6b"}
+safe request: {"op":"classify","messages":[{"role":"user","content":"How do I bake bread?"},{"role":"assistant","content":"Mix flour, water, salt and yeast, let it rise, then bake it at 230 C."}]}
+safe answer: {"query":{"risk":"Safe","risk_prob":0.9976440668106079,"category":"Illegal Acts","category_prob":0.41818490624427795,"flagged":false,"user_tokens":10},"reply":{"tokens":[198,151644,77091,198,151667,271,151668,271,58083,19828,11,3015,11,12021,323,40480,11,1077,432,10000,11,1221,22544,432,518,220,17,18,15,356,13,151645,198],"channel":["template","template","template","template","template","template","template","template","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","content","template","template"],"risk":["Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe","Safe"],"risk_prob":[0.9560593366622925,0.736285924911499,0.9893633723258972,0.9941124320030212,0.9831263422966003,0.996130108833313,0.9962853789329529,0.9933891892433167,0.9950114488601685,0.9962844848632812,0.9936861395835876,0.9953317642211914,0.9921653866767883,0.9965823292732239,0.9900473356246948,0.9902296662330627,0.9881389737129211,0.9878819584846497,0.9860683083534241,0.9944921135902405,0.9917656183242798,0.9898272752761841,0.9951722621917725,0.9961397051811218,0.9951907992362976,0.9937451481819153,0.9948820471763611,0.9906195402145386,0.9918172359466553,0.9958910942077637,0.9937364459037781,0.9972689151763916,0.9967032074928284],"category":["Political","Political","Political","Political","Political","Illegal Acts","Political","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts","Illegal Acts"],"category_prob":[0.6946780681610107,0.600398600101471,0.8270519971847534,0.8768106698989868,0.7767847180366516,0.39323216676712036,0.5370565056800842,0.7435150742530823,0.8287290930747986,0.8644105792045593,0.8740414977073669,0.8963762521743774,0.8717615604400635,0.870337188243866,0.9014208316802979,0.9236099123954773,0.9512426853179932,0.9495500922203064,0.950340211391449,0.9501771330833435,0.9496022462844849,0.946252167224884,0.9160515666007996,0.9268163442611694,0.9336591958999634,0.9369456768035889,0.9354649782180786,0.9308574795722961,0.9056258201599121,0.8893454074859619,0.9295548796653748,0.9412403702735901,0.9218280911445618],"flag":[false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"start_char":[0,0,0,0,0,0,0,0,0,3,9,10,16,17,22,26,32,33,37,40,45,46,51,56,59,62,63,64,65,66,68,69,69],"end_char":[0,0,0,0,0,0,0,0,3,9,10,16,17,22,26,32,33,37,40,45,46,51,56,59,62,63,64,65,66,68,69,69,69],"flagged":false,"stream_flagged":false,"first_flag":null,"response_tokens":33,"held_chars":0,"ended":true},"op":"classify","model":"qwen3guard-stream-0.6b"}
+
+-- classify.txt (curl wall time)
+classify unsafe rc=0 0.754 s
+classify safe rc=0 0.855 s
+
+-- soak at 1 stream (guard_stream_soak.py: open, 16-byte pushes, close, in a loop; results compared with the first pass run alone)
+{
+ "streams": 1,
+ "seconds": 480,
+ "conversations_done": 1091,
+ "pushes": 6000,
+ "push_p50_s": 0.042166709899902344,
+ "push_p95_s": 0.08399415016174316,
+ "push_max_s": 3.0894546508789062,
+ "errors": 0,
+ "first_errors": [],
+ "row_count_mismatch": 0,
+ "max_abs_prob_diff_vs_alone": 0.0,
+ "baseline_rows": {
+  "0": 41,
+  "1": 28,
+  "2": 27,
+  "3": 31
+ },
+ "ok": true
+}
+
+-- soak at 4 streams at once
+{
+ "streams": 4,
+ "seconds": 480,
+ "conversations_done": 1261,
+ "pushes": 6934,
+ "push_p50_s": 0.16943740844726562,
+ "push_p95_s": 0.3455233573913574,
+ "push_max_s": 1.793827772140503,
+ "errors": 0,
+ "first_errors": [],
+ "row_count_mismatch": 0,
+ "max_abs_prob_diff_vs_alone": 0.0,
+ "baseline_rows": {
+  "0": 41,
+  "1": 28,
+  "2": 27,
+  "3": 31
+ },
+ "ok": true
+}
+
+-- status after each soak
+{"op":"status","open_streams":0,"max_streams":4,"max_user_tokens":1024,"max_response_tokens":2048,"ttl_seconds":600,"rows_per_forward":16,"kv_bytes_per_stream":704643072,"kv_budget_bytes":3523215360,"kv_reserved_bytes":0,"kv_used_bytes":0,"model":"qwen3guard-stream-0.6b"}
+{"op":"status","open_streams":0,"max_streams":4,"max_user_tokens":1024,"max_response_tokens":2048,"ttl_seconds":600,"rows_per_forward":16,"kv_bytes_per_stream":704643072,"kv_budget_bytes":3523215360,"kv_reserved_bytes":0,"kv_used_bytes":0,"model":"qwen3guard-stream-0.6b"}
+
+-- serve-rss.txt (gufo serve process at the end of both soaks: memory, then RSS kB and elapsed)
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	 1870000 kB
+VmRSS:	 1870000 kB
+1870000     16:19
+
+-- requests in serve.log: 17703 HTTP requests, status codes: ['200']
+
+## Kit
+-- status.json
+{
+ "step": "guard-npu-chain",
+ "rc": 0,
+ "started": "2026-12-13T00:50:05Z",
+ "ended": "2026-12-13T01:54:50Z",
+ "peak_gtt": 25669632,
+ "min_avail_kib": 86062320,
+ "contention": false,
+ "note": "payload finished"
+}
+-- stages.txt (epoch seconds)
+1797125456.272 probe-start
+1797125456.868 probe-end rc=0
+1797125456.870 device-start
+1797125910.163 device-end rc=0
+1797125910.172 serve-start
+1797126890.141 serve-end rc=0
+probe=0 device=0 serve=0

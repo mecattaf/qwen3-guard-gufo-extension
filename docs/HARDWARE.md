@@ -162,7 +162,15 @@ both in STATUS.md as measured, with the machine's load.
 - **Stream on the GPU** is not planned (the owner's placement: Stream on the NPU);
   the Stream runner refuses `--guard-backend hip`.
 
-## NPU Stream backend: written, compiled, not run
+## NPU Stream backend: measured on the NPU (2026-12-13)
+
+First run on 2026-12-13, through the host's device kit (kit output
+`guard-npu-chain-20261213T005005Z`): steps 1 to 5 below pass with the gates
+unchanged, and step 6 ran in a shortened form (8 + 8 minutes of streams
+through `gufo serve decision --npu`, not beside Flash-Next). Numbers in
+[STATUS.md](STATUS.md) "NPU runs, 2026-12-13" and [QUALITY.md](QUALITY.md)
+"Results on the NPU"; the sections below are the plan as written before
+the run, kept for reruns.
 
 | What | State |
 |---|---|
@@ -171,8 +179,8 @@ both in STATUS.md as measured, with the machine's load.
 | Number formats (q8x2, q8x1, bfp16), emulated on the CPU | cpu-tested: `qwen3_guard.npu_backbone` (synthetic) and `qwen3_guard.npu_emulation` (the 60 stream conversations): emulated (format-level), not device. Table in [QUALITY.md](QUALITY.md) |
 | Plan arithmetic (arenas, dispatches, K/V, pinned memory) | cpu-tested: `qwen3_guard.npu_plan`; numbers in [DESIGN.md](DESIGN.md) "NPU plan" |
 | `--npu` without an NPU: clear failure; without `--npu`: CPU, no probe | cpu-tested: `qwen3_guard.npu_runner` |
-| `qwen3_guard.npu_device` (the NPU test, labels `npu;xdna;device`) | compiled, never run |
-| Anything on an NPU | not run: compute-host has no `/dev/accel` today |
+| `qwen3_guard.npu_device` (the NPU test, labels `npu;xdna;device`) | measured: 0 failures on the 60 conversations (2026-12-13) |
+| On the NPU | measured 2026-12-13: device bits equal to the emulation; gate 4 passes; served by `gufo serve decision --npu` |
 
 ### Before the first run
 
@@ -252,7 +260,9 @@ Reported, not gated (design gate 6): p50/p95/max per push, and the time of
 each user turn. Compare `rows_per_forward` 8 and 16 here.
 
 What to expect (**assumed**: arithmetic from gufo's published Q8Gemm
-figures, not measured here). gufo's `src/platform/npu/kernels/q8gemm/README.md`
+figures, written before the run; the measured times, under CPU load, were
+about 79 ms p50 per push and 18 to 21 s for a 1,234-token user turn, see
+STATUS.md "NPU runs"). gufo's `src/platform/npu/kernels/q8gemm/README.md`
 at 06aea4c2 reports, measured on one-row products, "about 80 µs per job
 plus about 49 GB/s of weights from DDR". With the jobs and weight bytes of
 `qwen3_guard.npu_plan` for the default q8x2 format:

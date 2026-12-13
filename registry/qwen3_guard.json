@@ -17,6 +17,16 @@
   "image_input": false,
   "releases": [
     {
+      "version": "0.1.0",
+      "api_version": ">= 0.3.76",
+      "platforms": [
+        "linux"
+      ],
+      "revision": "329b0a3aa523bd4f72148bdc579d1e476f671b38",
+      "digest": "sha256:364cffd67e01b5a665e52b58211c9bc70512c997f2980640cd7da88bde84137e",
+      "notes": "DRAFT, stale: revision and digest name 329b0a3, before the GPU backend; the filer recomputes both on the final single-commit history."
+    },
+    {
       "version": "0.2.0",
       "api_version": ">= 0.3.76",
       "platforms": [
@@ -24,7 +34,7 @@
       ],
       "revision": "329b0a3aa523bd4f72148bdc579d1e476f671b38",
       "digest": "sha256:364cffd67e01b5a665e52b58211c9bc70512c997f2980640cd7da88bde84137e",
-      "notes": "DRAFT. Adds qwen3guard-stream-0.6b on the XDNA NPU (the default and only backend; no CPU path is served) to the Gen release 0.1.0. Revision, digest and device results are filled in at filing."
+      "notes": "DRAFT: revision and digest are stale (329b0a3) and are recomputed by the filer on the final history. Adds qwen3guard-stream-0.6b, served on the XDNA NPU only (no CPU path is served), to Gen (GPU). Measured on the NPU: device bits equal to the CPU emulation of gufo's Q8Gemm; gate 4 passes on 60 conversations (risk agreement 100 %, probability diff 0.0015, flags 60 of 60); gufo serve decision --npu answered 17,703 requests over 16 minutes of streaming at 1 and 4 streams without error."
     }
   ]
 }
