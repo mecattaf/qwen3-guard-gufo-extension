@@ -56,7 +56,7 @@ std::unique_ptr<Backbone> CreateBackbone(const std::string& dir,
           if (err != nullptr)
             *err =
                 "no XDNA NPU found (gufo::npu::ProbeDevices: no amdxdna node "
-                "under /sys/class/accel); run without --npu to use the CPU";
+                "under /sys/class/accel); qwen3guard-stream is served on the NPU only";
           return nullptr;
         }
         return factories.npu(dir, options, err);

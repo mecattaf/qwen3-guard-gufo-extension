@@ -13,14 +13,12 @@ watches a reply while it is written: it rates the user's prompt once, then
 every token of the reply as it arrives, and flags the reply at the first two
 risky tokens in a row, so a proxy can stop a bad reply early.
 
-**Release 0.1.0 ships Qwen3Guard-Gen-0.6B on the GPU (HIP, gfx1151) only.**
-The Stream model is not registered by this release (no CPU provider is
-shipped; its NPU path is developed on branch `npu-stream` and joins a later
-release). Everything below that mentions Stream, `--npu` or the
-`--guard-stream-*` options describes code that stays in the tree as test
-targets and is not reachable through the manifest. `--guard-backend cpu`
-is a test and reference path, never a default: without a usable GPU Gen
-refuses to start.
+**Release 0.2.0 adds Qwen3Guard-Stream-0.6B on the XDNA NPU to Gen on the GPU
+(HIP, gfx1151).** Release 0.1.0 shipped Gen alone. Nothing is served on the
+CPU: Gen refuses to start without a usable GPU, and Stream refuses the cpu
+backend and starts only with an NPU. `--guard-backend cpu` (Gen) and the CPU
+backbone of Stream are test and reference paths, never defaults. Where this
+file says "on the CPU" it describes what the tests ran.
 
 **This is a preview.** Read "What works today" before you use it.
 
@@ -39,7 +37,7 @@ refuses to start.
 |---|---|
 | `qwen3guard-gen-0.6b` on the CPU | works; matches transformers (below) |
 | `qwen3guard-gen-0.6b` on the GPU (HIP, gfx1151) | works (measured 2026-12-13): gufo's in-tree `qwen3_reranker` engine and kernels, adapted; every GPU gate passes on the 198 reference conversations (below; [docs/QUALITY.md](docs/QUALITY.md) "Results on the GPU") |
-| `qwen3guard-stream-0.6b` on the CPU | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
+| `qwen3guard-stream-0.6b` on the CPU (tests only; not served) | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
 | `qwen3guard-stream-0.6b` on the NPU (XDNA, `--npu`) | written and compiled, **never run**: lfm3's NPU backbone on gufo's `Q8Gemm` program (BF16 weights as two Q8_0 planes; `BfpGemm` is wired in but not the default). Its number formats, computed on the CPU, are compared with the CPU backend in [docs/QUALITY.md](docs/QUALITY.md) (emulated (format-level), not device); [docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run |
 | A proxy that attaches Stream to a chat model's replies | not part of this repository; the contract it uses is below |
 
@@ -280,8 +278,8 @@ Suggested handling (not tested with a proxy): treat a flag whose
 
 | Option | Commands | Default | Meaning |
 |---|---|---|---|
-| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` (fails when no gfx1151 GPU is found); Stream: not shipped in 0.1.0 | `cpu`, `hip` (Gen only; never run yet) or `npu` (Stream only; never run yet) |
-| `--npu` | `decide`, `serve decision` | off | Stream: run on the XDNA NPU (same as `--guard-backend npu`). Fails with a message when no NPU is found; without it Stream never looks for one |
+| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` (fails when no gfx1151 GPU is found); Stream: `npu` | Gen: `hip` or (test path) `cpu`; Stream: `npu` only (the cpu backend is a test reference and Stream refuses it) |
+| `--npu` | `decide`, `serve decision` | Stream: on | Stream: run on the XDNA NPU (same as `--guard-backend npu`, and the default). Fails with a message when no NPU is found |
 | `--guard-threads` | `decide`, `serve decision` | up to 16 | CPU threads (1 to 256); on the NPU backend, the host threads for norms and attention |
 | `--guard-stream-sessions` | `decide`, `serve decision` | 4 | Stream: open streams at once (1 to 64) |
 | `--guard-stream-user-tokens` | `decide`, `serve decision` | 1024 | Stream: tokens of a user turn (16 to 8192) |
@@ -427,8 +425,10 @@ Details and licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The models are Apache-2.0 and are not part of
-this repository.
+MIT AND Apache-2.0: the code is MIT, see [LICENSE](LICENSE); the chat template
+text in `src/gen/template_text.hpp` is Apache-2.0 text copied from
+Qwen3Guard-Gen-0.6B, see [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
+The models are Apache-2.0 and are not part of this repository.
 
 ---
 

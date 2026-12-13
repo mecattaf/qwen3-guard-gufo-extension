@@ -1,6 +1,6 @@
-// Provider registration: Qwen3Guard-Gen-0.6B as a decision provider (release
-// 0.1.0). The Stream provider and its NPU backend stay in the tree as test
-// targets and join a later release; nothing here registers or links them.
+// Provider registration: Qwen3Guard-Gen-0.6B (GPU) and Qwen3Guard-Stream-0.6B
+// (NPU) as decision providers. Release 0.1.0 registered Gen only; Stream
+// joined in 0.2.0.
 // Pattern from pplx-decider-gufo-extension src/provider.cpp at e03b0ad (MIT): the generated provider metadata, then
 // the probe, the resolver and the factory.
 //
@@ -9,14 +9,19 @@
 // pplx-decider's and lfm3's host targets do), and hands the hip backbone's
 // factory to the Gen runner; the runtime library and its CPU tests never link
 // HIP. Gen serves on the GPU only: with no usable gfx1151 device and no
-// explicit --guard-backend it fails instead of falling back to the CPU.
+// explicit --guard-backend it fails instead of falling back to the CPU. The
+// target always links gufo_qwen3_guard_npu (the NPU device code, whose
+// gufo::npu symbols the gufo executable exports) and hands its factory to the
+// Stream runner, which serves on the NPU only.
 #include <gufo/ext/decision.hpp>
 #include <gufo/ext/generated/qwen3_guard_constants.hpp>
 #include <gufo/ext/registry.hpp>
 
+#include "src/backbone/npu/device_gemm.hpp"
 #include "src/gen/runner.hpp"
 #include "src/probe.hpp"
 #include "src/options.hpp"
+#include "src/stream/runner.hpp"
 #if defined(ENGINE_ENABLE_HIP)
 #include "src/backbone/hip/hip_backbone.hpp"
 #endif
@@ -46,6 +51,21 @@ std::unique_ptr<gufo::ext::DecisionRunner> CreateGen(
                                                          factories);
 }
 
+// Stream: the NPU through gufo's NPU programs, and nothing else (the cpu
+// backend is a test reference; the runner refuses it). The npu factory runs
+// only after gufo::npu::ProbeDevices() finds an NPU
+// (BackendFactories::npu_devices; docs/extension-api.md "NPU programs").
+std::unique_ptr<gufo::ext::DecisionRunner> CreateStream(
+    const gufo::ext::DecisionRunnerOptions& options, std::string* error) {
+  gufo::models::qwen3_guard::backbone::BackendFactories factories;
+  factories.npu =
+      &gufo::models::qwen3_guard::backbone::npu::CreateDeviceNpuBackbone;
+  factories.npu_devices =
+      &gufo::models::qwen3_guard::backbone::npu::UsableNpuDevices;
+  return gufo::models::qwen3_guard::stream::CreateStreamRunner(options, error,
+                                                               factories);
+}
+
 }  // namespace
 
 void qwen3_guard_gen_provider_register(gufo::ext::Registry& registry) {
@@ -56,5 +76,16 @@ void qwen3_guard_gen_provider_register(gufo::ext::Registry& registry) {
       .probe = &gufo::models::qwen3_guard::ProbeGen,
       .resolve = &gufo::models::qwen3_guard::ResolveGen,
       .create = &CreateGen,
+  });
+}
+
+void qwen3_guard_stream_provider_register(gufo::ext::Registry& registry) {
+  registry.AddProvider(
+      gufo::ext::generated::extension_qwen3_guard::kProvider_qwen3guard_stream);
+  registry.AddDecisionProvider({
+      .id = "qwen3guard-stream",
+      .probe = &gufo::models::qwen3_guard::ProbeStream,
+      .resolve = &gufo::models::qwen3_guard::ResolveStream,
+      .create = &CreateStream,
   });
 }

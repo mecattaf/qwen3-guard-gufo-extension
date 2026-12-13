@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "qwen3_guard",
-  "description": "Qwen3Guard-Gen-0.6B safety classifier as a decision provider on the GPU (HIP, gfx1151): prompt and response moderation with categories and refusal, and OpenAI moderation-shaped results",
+  "description": "Qwen3Guard-Gen-0.6B (GPU, HIP gfx1151) and Qwen3Guard-Stream-0.6B (XDNA NPU) safety classifiers as decision providers: prompt and response moderation with categories and refusal, OpenAI moderation-shaped results, and token-by-token moderation of streamed replies",
   "homepage": "https://github.com/mecattaf/qwen3-guard-gufo-extension",
   "license": "MIT AND Apache-2.0",
   "maintainers": [
@@ -10,20 +10,21 @@
   "source": "https://github.com/mecattaf/qwen3-guard-gufo-extension",
   "base_model": "Qwen3Guard 0.6B",
   "quantization": [
-    "BF16"
+    "BF16",
+    "Q8_0 x2 (NPU)"
   ],
   "drafting": [],
   "image_input": false,
   "releases": [
     {
-      "version": "0.1.0",
+      "version": "0.2.0",
       "api_version": ">= 0.3.76",
       "platforms": [
         "linux"
       ],
       "revision": "329b0a3aa523bd4f72148bdc579d1e476f671b38",
       "digest": "sha256:364cffd67e01b5a665e52b58211c9bc70512c997f2980640cd7da88bde84137e",
-      "notes": "DRAFT. Revision and digest are recomputed at filing."
+      "notes": "DRAFT. Adds qwen3guard-stream-0.6b on the XDNA NPU (the default and only backend; no CPU path is served) to the Gen release 0.1.0. Revision, digest and device results are filled in at filing."
     }
   ]
 }
