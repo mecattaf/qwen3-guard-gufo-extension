@@ -1,7 +1,8 @@
 // The Stream runner's backend choice as src/provider.cpp builds it (the npu
 // device factory and gufo::npu::ProbeDevices behind it), on the synthetic
 // Qwen3Guard-Stream checkpoint of tests/stream_fixture.hpp:
-//   - without --npu it serves on the CPU and never probes for an NPU;
+//   - as shipped (no allow_cpu) Stream defaults to the NPU and refuses the cpu
+//     backend; the CPU runs below are the tests' reference (allow_cpu);
 //   - with --npu (or --guard-backend npu) and no NPU it fails with a message
 //     that says so and how to run without it, and the device factory is
 //     never called. Skipped when this machine has an NPU, so the test never
@@ -121,9 +122,9 @@ int main() {
   json::Value cpu_answer;
   {
     g_probes = g_device_factory = 0;
-    auto r = st::CreateStreamRunner(Options(dir), &err, AsProvider());
+    auto r = st::CreateStreamRunner(Options(dir), &err, AsProvider(), true);
     Expect(r != nullptr && g_probes == 0 && g_device_factory == 0,
-           "without --npu the Stream runner loads on the cpu backend and never "
+           "the test reference (allow_cpu) loads on the cpu backend and never "
            "probes for an NPU" + (r ? "" : ": " + err));
     if (r) {
       cpu_answer = r->Decide(json::parse(kClassify));
@@ -139,7 +140,8 @@ int main() {
                 "(the test never opens a device)\n");
   } else {
     for (const auto& [label, po] :
-         {std::pair<std::string, gufo::ext::ParsedOptions>{"--npu", {{"--npu", true}}},
+         {std::pair<std::string, gufo::ext::ParsedOptions>{"no option", {}},
+          std::pair<std::string, gufo::ext::ParsedOptions>{"--npu", {{"--npu", true}}},
           std::pair<std::string, gufo::ext::ParsedOptions>{
               "--guard-backend npu", {{"--guard-backend", std::string("npu")}}}}) {
       g_probes = g_device_factory = 0;
@@ -148,7 +150,7 @@ int main() {
       std::printf("      %s: %s\n", label.c_str(), err.c_str());
       Expect(r == nullptr && g_probes == 1 && g_device_factory == 0 &&
                  err.find("no XDNA NPU found") != std::string::npos &&
-                 err.find("without --npu") != std::string::npos,
+                 err.find("NPU only") != std::string::npos,
              label + " with no NPU fails clearly, after one probe, before the "
                      "device factory");
     }
@@ -161,8 +163,13 @@ int main() {
     Expect(r == nullptr && err.find("conflicts") != std::string::npos,
            "--npu with --guard-backend cpu is a conflict: " + err);
     err.clear();
-    auto f = st::CreateStreamRunner(Options(dir, {{"--npu", false}}), &err, AsProvider());
-    Expect(f != nullptr, "--npu=false is the cpu backend");
+    auto c = st::CreateStreamRunner(
+        Options(dir, {{"--guard-backend", std::string("cpu")}}), &err, AsProvider());
+    Expect(c == nullptr && err.find("NPU only") != std::string::npos,
+           "as shipped, Stream refuses the cpu backend: " + err);
+    err.clear();
+    auto f = st::CreateStreamRunner(Options(dir, {{"--npu", false}}), &err, AsProvider(), true);
+    Expect(f != nullptr, "--npu=false is the cpu backend when allow_cpu");
     err.clear();
     auto h = st::CreateStreamRunner(
         Options(dir, {{"--guard-backend", std::string("hip")}}), &err, AsProvider());

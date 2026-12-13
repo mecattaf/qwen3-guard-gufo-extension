@@ -34,10 +34,13 @@ bool ReadBackboneOptions(const gufo::ext::ParsedOptions& options,
 }
 
 bool ReadStreamBackend(const gufo::ext::ParsedOptions& options,
-                       backbone::BackboneOptions* out, std::string* error) {
+                       backbone::BackboneOptions* out, std::string* error,
+                       bool allow_cpu) {
   bool given = false;
   if (!ReadBackboneOptions(options, out, error, &given))
     return false;
+  if (!allow_cpu && !given)
+    out->backend = backbone::Backend::kNpu;  // the shipped default
   const auto* npu = gufo::ext::FindOption<bool>(options, kNpuOption);
   if (npu != nullptr && *npu) {
     if (given && out->backend != backbone::Backend::kNpu) {
@@ -55,7 +58,15 @@ bool ReadStreamBackend(const gufo::ext::ParsedOptions& options,
     if (error != nullptr)
       *error =
           "the hip backend serves qwen3guard-gen only; qwen3guard-stream runs "
-          "on cpu or, with --npu, on the NPU";
+          "on the NPU";
+    return false;
+  }
+  if (!allow_cpu && out->backend == backbone::Backend::kCpu) {
+    // The CPU backend is the tests' reference, not a served backend.
+    if (error != nullptr)
+      *error =
+          "qwen3guard-stream is served on the XDNA NPU only; the cpu backend "
+          "is a test reference";
     return false;
   }
   return true;

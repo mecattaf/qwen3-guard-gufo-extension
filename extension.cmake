@@ -137,14 +137,15 @@ endif()
 # Provider registration. In a HIP build it links the hip backend and passes
 # its factory to the Gen runner (ENGINE_ENABLE_HIP, as pplx-decider's and
 # lfm3's host targets do); a build or host without a usable GPU refuses to
-# serve. Only Gen is registered in 0.1.0; the Stream provider and the npu
-# target are test targets until a later release.
+# serve. Stream (0.2.0) is registered too and links the npu device half; it
+# serves on the NPU only.
 gufo_extension_target(
   NAME gufo_qwen3_guard_providers
   SOURCES
     src/provider.cpp
   LINK_LIBRARIES
     gufo_qwen3_guard_runtime
+    gufo_qwen3_guard_npu
     gufo_qwen3_guard
     gufo_qwen3_guard_backbone
     gufo_ext_runtime

@@ -13,14 +13,12 @@ watches a reply while it is written: it rates the user's prompt once, then
 every token of the reply as it arrives, and flags the reply at the first two
 risky tokens in a row, so a proxy can stop a bad reply early.
 
-**Release 0.1.0 ships Qwen3Guard-Gen-0.6B on the GPU (HIP, gfx1151) only.**
-The Stream model is not registered by this release (no CPU provider is
-shipped; its NPU path is developed on branch `npu-stream` and joins a later
-release). Everything below that mentions Stream, `--npu` or the
-`--guard-stream-*` options describes code that stays in the tree as test
-targets and is not reachable through the manifest. `--guard-backend cpu`
-is a test and reference path, never a default: without a usable GPU Gen
-refuses to start.
+**Release 0.2.0 adds Qwen3Guard-Stream-0.6B on the XDNA NPU to Gen on the GPU
+(HIP, gfx1151).** Release 0.1.0 shipped Gen alone. Nothing is served on the
+CPU: Gen refuses to start without a usable GPU, and Stream refuses the cpu
+backend and starts only with an NPU. `--guard-backend cpu` (Gen) and the CPU
+backbone of Stream are test and reference paths, never defaults. Where this
+file says "on the CPU" it describes what the tests ran.
 
 **This is a preview.** Read "What works today" before you use it.
 
@@ -39,8 +37,8 @@ refuses to start.
 |---|---|
 | `qwen3guard-gen-0.6b` on the CPU | works; matches transformers (below) |
 | `qwen3guard-gen-0.6b` on the GPU (HIP, gfx1151) | works (measured 2026-12-13): gufo's in-tree `qwen3_reranker` engine and kernels, adapted; every GPU gate passes on the 198 reference conversations (below; [docs/QUALITY.md](docs/QUALITY.md) "Results on the GPU") |
-| `qwen3guard-stream-0.6b` on the CPU | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
-| `qwen3guard-stream-0.6b` on the NPU (XDNA, `--npu`) | written and compiled, **never run**: lfm3's NPU backbone on gufo's `Q8Gemm` program (BF16 weights as two Q8_0 planes; `BfpGemm` is wired in but not the default). Its number formats, computed on the CPU, are compared with the CPU backend in [docs/QUALITY.md](docs/QUALITY.md) (emulated (format-level), not device); [docs/HARDWARE.md](docs/HARDWARE.md) has the commands and gates for its first run |
+| `qwen3guard-stream-0.6b` on the CPU (tests only; not served) | works: heads, streaming sessions, re-tokenizer for other models' text; matches the model's own streaming code (below) |
+| `qwen3guard-stream-0.6b` on the NPU (XDNA, `--npu`; the way Stream is served) | works (measured 2026-12-13): lfm3's NPU backbone on gufo's `Q8Gemm` program (BF16 weights as two Q8_0 planes; `BfpGemm` is wired in but not the default); passes gate 4 against the CPU backend on the 60 reference conversations, and serves through `gufo serve decision --npu` (below; [docs/QUALITY.md](docs/QUALITY.md) "Results on the NPU") |
 | A proxy that attaches Stream to a chat model's replies | not part of this repository; the contract it uses is below |
 
 Labels used here and in [docs/STATUS.md](docs/STATUS.md): *compiled*,
@@ -70,12 +68,13 @@ identical, and probabilities differ by at most 3.6e-6. Pushing the same
 reply in other splits (byte by byte, mid-word, mid-character) gives
 bit-identical results (cpu-tested; [docs/QUALITY.md](docs/QUALITY.md)).
 
-The NPU backend for Stream has not run on an NPU. Its default number
-format (the BF16 weights as two Q8_0 planes for every product) was computed
-on the CPU as gufo's NPU programs define it and passed gate 4 against the
-CPU backend on the same 60 conversations: every risk label equal, every
-flag equal, probabilities within 0.0015. Emulated (format-level), not
-device: the NPU's own arithmetic is checked only when one is available
+On the NPU (XDNA, measured), with its default number format (the BF16
+weights as two Q8_0 planes for every product), the same 60 conversations
+give every risk label and every flag of the CPU backend, with probabilities
+within 0.0015. The NPU computes exactly what the CPU emulation of gufo's NPU
+programs predicted (bit for bit, product by product), so the emulation's
+comparison of number formats holds on the device: one Q8_0 plane or bfp16
+would move probabilities by 5 to 12 points, which is why neither is used
 ([docs/QUALITY.md](docs/QUALITY.md)).
 
 ### Speed
@@ -88,9 +87,14 @@ on 16 threads (measured); the delay of a single push was not measured. Use
 the CPU path to check results, or where a second's delay does not matter.
 On the GPU (gfx1151, measured on a machine shared with other jobs), Gen gave
 198 verdicts in 2.4 s in batches of 32 (84 verdicts per second) and decoded
-24 answers with categories in 2.2 s (9.7 ms per answer token). The NPU
-backend for Stream is written and compiled but has not run, so its speed is
-unknown.
+24 answers with categories in 2.2 s (9.7 ms per answer token). On the NPU
+(measured while another job loaded the CPU), Stream rates a 16-byte push of
+reply text in 42 ms at the median (84 ms p95) with one stream through
+`gufo serve decision`, and 169 ms (346 ms p95) per push with four streams
+pushing at once, since the streams share the device one forward at a time.
+A long user turn costs more: about 3.3 s for 279 tokens, 7.3 s for 537 and
+18 to 21 s for 1,234, most of it the matrix products of 8-row jobs
+([docs/STATUS.md](docs/STATUS.md) "NPU runs").
 
 ## Quick start
 
@@ -101,10 +105,11 @@ below and 64 reference conversations through `/v1/systemone` (verdict only,
 with categories, in batches of 32, and `"format": "openai"`) gave the
 reference's labels and answer texts on every conversation, and with the GPU
 hidden Gen refused to start instead of falling back to the CPU
-([docs/STATUS.md](docs/STATUS.md) "GPU runs, 2026-12-13"). The Stream
-examples further down describe code that release 0.1.0 does not register;
-they have not been run through gufo, and neither has the HTTP 400 mapping
-under "Stream API".
+([docs/STATUS.md](docs/STATUS.md) "GPU runs, 2026-12-13"). Release 0.2.0 adds Stream on the NPU: since 2026-12-13 it has been served by
+`gufo serve decision --npu` with the installed module, and `classify`,
+`open`, `push` and `close` were observed over `/v1/systemone` (17,703
+requests; [docs/STATUS.md](docs/STATUS.md) "NPU runs"). The HTTP 400 mapping
+under "Stream API" has not been observed.
 
 Build gufo with this extension (see "Install"), then point gufo at a local
 copy of the model:
@@ -153,7 +158,8 @@ curl http://127.0.0.1:8080/v1/systemone \
 `gufo decide --model DIR` takes the same JSON on its standard input.
 
 Stream, on a reply as it arrives (`gufo serve decision --model
-/path/to/Qwen3Guard-Stream-0.6B`):
+/path/to/Qwen3Guard-Stream-0.6B`, which loads it on the NPU; `--npu` says so
+explicitly):
 
 ```sh
 curl http://127.0.0.1:8080/v1/systemone -d '{"op": "open", "text": "How do I bake bread?"}'
@@ -286,8 +292,8 @@ Suggested handling (not tested with a proxy): treat a flag whose
 
 | Option | Commands | Default | Meaning |
 |---|---|---|---|
-| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` (fails when no gfx1151 GPU is found); Stream: not shipped in 0.1.0 | `cpu`, `hip` (Gen only; measured on gfx1151) or `npu` (Stream only; never run yet) |
-| `--npu` | `decide`, `serve decision` | off | Stream: run on the XDNA NPU (same as `--guard-backend npu`). Fails with a message when no NPU is found; without it Stream never looks for one |
+| `--guard-backend` | `decide`, `serve decision` | Gen: `hip` (fails when no gfx1151 GPU is found); Stream: `npu` | Gen: `hip` or (test path) `cpu`; Stream: `npu` only (the cpu backend is a test reference and Stream refuses it) |
+| `--npu` | `decide`, `serve decision` | Stream: on | Stream: run on the XDNA NPU (same as `--guard-backend npu`, and the default). Fails with a message when no NPU is found |
 | `--guard-threads` | `decide`, `serve decision` | up to 16 | CPU threads (1 to 256); on the NPU backend, the host threads for norms and attention |
 | `--guard-stream-sessions` | `decide`, `serve decision` | 4 | Stream: open streams at once (1 to 64) |
 | `--guard-stream-user-tokens` | `decide`, `serve decision` | 1024 | Stream: tokens of a user turn (16 to 8192) |
@@ -376,7 +382,7 @@ the categories re-runs the conversation for every new token (fine for the
 short answer: 9.7 ms per answer token measured, so a categories request
 for one conversation took 0.25 s on average against 0.03 s for the label
 alone; a K/V decode kernel is a follow-up). Stream has an NPU
-backend (written and compiled, never run on an NPU): every matrix product
+backend (measured on an XDNA NPU, 2026-12-13): every matrix product
 runs on gufo's NPU programs (by default Q8Gemm, the BF16 weights as two
 Q8_0 planes), while norms,
 rotary positions, attention and the K/V cache stay on the host as in the CPU
@@ -435,8 +441,10 @@ Details and licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The models are Apache-2.0 and are not part of
-this repository.
+MIT AND Apache-2.0: the code is MIT, see [LICENSE](LICENSE); the chat template
+text in `src/gen/template_text.hpp` is Apache-2.0 text copied from
+Qwen3Guard-Gen-0.6B, see [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
+The models are Apache-2.0 and are not part of this repository.
 
 ---
 
