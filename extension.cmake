@@ -470,10 +470,19 @@ if(TARGET qwen3_guard_hipx_plan_test)
     LABELS "qwen3_guard;cpu;sizes;plan"
     SKIP_RETURN_CODE 77)
 endif()
+# The CPU suite runs the 4B parity tests on the plan's CPU subsets (12 Gen
+# conversations, 6 Stream conversations, 4 SafeRL prompts: a 4B forward on
+# the CPU backend takes seconds); run a binary without --limit for its whole
+# fixture. The GPU tests below always run the whole fixture.
+set(qwen3_guard_sized_gen_parity_args --limit 12)
+set(qwen3_guard_sized_stream_parity_args --limit 6)
+set(qwen3_guard_saferl_prompt_args)
+set(qwen3_guard_saferl_parity_args --limit 4)
 foreach(sized IN ITEMS sized_gen_parity sized_stream_parity saferl_prompt
                        saferl_parity)
   if(TARGET qwen3_guard_${sized}_test)
-    add_test(NAME qwen3_guard.${sized} COMMAND qwen3_guard_${sized}_test)
+    add_test(NAME qwen3_guard.${sized}
+      COMMAND qwen3_guard_${sized}_test ${qwen3_guard_${sized}_args})
     set_tests_properties(qwen3_guard.${sized} PROPERTIES
       LABELS "qwen3_guard;cpu;sizes;quality;external-model"
       RESOURCE_LOCK qwen3_guard_model
