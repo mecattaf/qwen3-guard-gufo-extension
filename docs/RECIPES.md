@@ -149,7 +149,7 @@ Kit: `job.log`, `mem.tsv`, `status.json`, `kernel.txt` (and `overlap` if the CPU
 | `sized-serve` | `summary.json`, `serve.txt`, `serve_report.json`, `serve.mem.tsv`, `install.log`, `modules/` (empty store and HOME, delete it after the run), `gufo-version.txt`, `diagnose.json`, `decide-gpu.json`/`.err`, `first-request.json`, `ready.txt`, `serve.log`, `server-rss-end.txt`, `decide-nogpu.json`/`.err`, `env.txt` |
 
 `summary.json` (schema `qwen3_guard.sized-summary.v1`) holds `exit_status` and `status` (`passed`, `skipped` for 77,
-`failed`), `wall_seconds`, `time.max_rss_kib`, `memory.gtt_used_bytes_peak` and `_delta`, `memory.vram_used_bytes_peak`,
+`refused` for 3 (serve), `failed`), `wall_seconds`, `time.max_rss_kib`, `memory.gtt_used_bytes_peak` and `_delta`, `memory.vram_used_bytes_peak`,
 `test.gate_lines` (every PASS/FAIL line, with `gates_passed` and `gates_failed`), `test.numbers` (figures printed as
 `name=value` or `name: value` on lines that mention ms, tok, diff, max, margin, gate, mem or gtt, copied as printed),
 `test.skip_lines`, `no_usable_gpu_refusal`, and the test's own report under `report`. The serve summary adds `result`,

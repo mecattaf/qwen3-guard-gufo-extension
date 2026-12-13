@@ -99,7 +99,7 @@ def main():
     a = ap.parse_args()
     d = a.out
     text = read(os.path.join(d, a.name + ".txt"))
-    status = "passed" if a.rc == 0 else "skipped" if a.rc == 77 else "failed"
+    status = {0: "passed", 77: "skipped", 3: "refused"}.get(a.rc, "failed")
     s = {
         "schema": "qwen3_guard.sized-summary.v1",
         "step": a.name,
