@@ -3,7 +3,7 @@
 | What | Upstream | Revision | Files used | How |
 |---|---|---|---|---|
 | gufo | gufo-org/gufo | 06aea4c2a05a199eb053e10a14ec6ee4b858673f (v0.41.0) | `src/models/qwen3_reranker/{config,engine,probe,prompt}.cpp` | adapted (see file headers) |
-| gufo (GPU backend) | gufo-org/gufo | 06aea4c2a05a199eb053e10a14ec6ee4b858673f (v0.41.0) | `src/models/qwen3_reranker/` engine, kernels and attention planner | adapted into `src/backbone/hip/`: device code with few changes, the engine and host planning with more; per file below |
+| gufo (GPU backend) | gufo-org/gufo | 06aea4c2a05a199eb053e10a14ec6ee4b858673f (v0.41.0) | `src/models/qwen3_reranker/` engine, kernels and attention planner | adapted into `src/backbone/hip/`: device code with few changes, the engine and host planning with more; per file below. Its GEMM is also linked, unchanged, by the sized backend `src/backbone/hipx/` (section "Sized GPU backend") |
 | gufo extension API | gufo-org/gufo | 06aea4c2 | `<gufo/ext/...>` public headers (the GPU backend adds `<gufo/ext/safetensors.hpp>` and the `gufo_ext_hip` target); experimental `gufo::qwen_family` tokenizer | linked |
 | LFM3 extension | gufo-org/lfm3-gufo-extension | 53d92491ea26dc0af8f79fe2e661fca1925bf634 | `npu/host_ops.hpp` | pattern |
 | LFM3 extension (NPU backend) | gufo-org/lfm3-gufo-extension | cd7b8514bfced4d125a32dc990d6e0df71eaa9da (v0.7.0, the registry-reviewed revision; its `npu/` equals 53d92491's) | `npu/` backbone, dense products, engine, runtime | adapted into `src/backbone/npu/`; per file below |
@@ -49,6 +49,34 @@ and `src/gen/prompt.cpp`), `tests/bench/`, the goldens. The engine keeps no
 K/V between calls, so Gen's category decoding re-runs the sequence per new
 token on the GPU (`GenModel` re-prefill path); a K/V decode kernel is a
 follow-up to decide from GPU-lane timings (docs/HARDWARE.md).
+
+## Sized GPU backend (`src/backbone/hipx/`): what is reused, what is new
+
+The 4B and 8B models (36 layers, hidden 2560 or 4096, 32/8 heads of 128,
+intermediate 9728 or 12288) run on a second GPU backend, the generic-GEMM
+engine in `src/backbone/hipx/`. It takes no new file from the donor. It
+includes `src/backbone/hip/kernels.hpp` and links the donor's GEMM
+(`k::Gemm` -> `rr::Gemm` in `src/backbone/hip/rr_gemm.hpp`, from gufo
+`src/models/qwen3_reranker/hip/rr_gemm.hpp` at 06aea4c2, MIT, unchanged).
+That GEMM takes BF16 weights and inputs with FP32 accumulation. It is
+shape-generic by its own contract: n % 128 == 0, k % 32 == 0, any token count,
+batch-invariant. Every matrix of the three shapes meets that contract.
+Nothing in `src/backbone/hip/` was edited for it.
+
+| hipx file | From the donor | New here |
+|---|---|---|
+| `shape.hpp` | the row pitch rule k + 64 for every bf16 GEMM operand (donor FORWARD.md, as in `src/backbone/hip/plan.hpp`) | the runtime `Shape` from config.json; the size-table check; the kernel requirements (head_dim 128; 1, 2, 4 or 8 Q heads per K/V head; GEMM widths) |
+| `plan.hpp`, `plan.cpp` (host only) | the weight stacking: q, k, v rows in one matrix, gate then up rows in one matrix, each at pitch k + 64 (the donor's `LoadWeights`, as `PlanWeights` in `src/backbone/hip/plan.cpp`) | sized from the `Shape`; output head choice with no head (Stream) and no upload of a tied model's stored lm_head; RoPE table in the CPU backend's float32 form; packed row layout with any kept positions per sequence; forwards of at most 4096 rows split between sequences; workspace bytes |
+| `ops.hpp`, `ops.hip` | `F2Bf`/`Bf2F` and the fixed-order block sum (`BlockSum256`) of `kernels.hip` | every kernel: embedding gather, RMSNorm to bf16, per-head q/k RMSNorm + rotate_half RoPE, causal GQA attention in FP32 (online softmax over 128-key chunks, one block per query row and K/V head), residual add, SiLU x up to bf16, final norm, output-projection rows (64 ids x 16 rows per block, one fmaf chain per logit) |
+| `engine.hpp`, `engine.cpp` | `Status` and its device-loss mapping (`IsDeviceLoss`, `DeviceError`, the check macro), the `DevBuf` holder, the pitched 2-D upload of each matrix, cancellation polled between layers, several sequences packed in one forward | the layer as the CPU backend computes it, with `k::Gemm` for the four projections and no fused epilogue, tile planner, shared-prefix run or last-layer trim; weights through `WeightSet` one tensor at a time (shards); any kept positions; head logits for any ids on the device; a gfx1151 check at load |
+| `hipx_backbone.hpp`, `hipx_backbone.cpp` | nothing directly: they repeat this extension's `src/backbone/hip/hip_backbone.cpp` (states of token ids, Clone, Truncate, Forward, the status-to-exception mapping, which follows the donor's `runner.cpp`) | `PrefillLast` with any head ids read on the device and the shared prefix recomputed per sequence; `Describe` |
+
+Tests: `tests/hipx_plan_test.cpp` (CPU: shapes, the weight plan against the
+real checkpoint headers, the row layout, byte counts). `tests/hipx_equiv_test.cpp`
+is a device test on Gen-0.6B: hipx against the 0.6B engine, plus hipx's
+exactness checks. Its checks follow the pattern of the donor's
+`tests/engine_test.cpp` (batched against alone, order, cancellation, invalid
+input). No donor code is copied into the tests.
 
 ## NPU backend: files from lfm3 and gufo
 
