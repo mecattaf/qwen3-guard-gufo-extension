@@ -1,0 +1,66 @@
+# qwen3_guard 0.3.0 installed by URL at 9f2a067: Stream-0.6B on the NPU, kit step sized-npu-url-smoke (2026-12-13)
+#
+# Kit output out/sized-npu-url-smoke-20261213T075229Z (the host's GPU job kit: one device job at a time, runtime-test --allow-gpu).
+# Build host: AMD Strix Halo, integrated GPU gfx1151, Linux 7.4.0-rc6, gufo v0.41.0 in-tree build.
+# Placeholders: $EXT staged checkout, $B build dir, $LIB weights root, $STORE empty extension store.
+
+## status.json (kit)
+{
+ "step": "sized-npu-url-smoke",
+ "rc": 0,
+ "started": "2026-12-13T07:52:29Z",
+ "ended": "2026-12-13T07:53:27Z",
+ "peak_gtt": 25669632,
+ "min_avail_kib": 124148756,
+ "contention": false,
+ "note": "payload finished"
+}
+## job.log (kit)
+job sized-npu-url-smoke start 2026-12-13T07:52:29Z lane=gpu payload=$W/sized-url-smoke/npu.sh max=600 need=8GiB wait=3600s
+waiting: the lane is in use (07:52:49Z)
+admitted: slot=gpu need=8GiB running cpu jobs=0GiB device share=0GiB at 07:53:22Z
+
+## gufo-version.txt (the gufo and qwen3_guard lines)
+gufo version 0.41.0 (06aea4c)
+Extension API: 0.3.76
+  qwen3_guard 0.3.0 (module:$W/sized-url-smoke/store/qwen3_guard/modules/34d29fdce5b91f013a87c9cdbae69b1566b8c30f1cf0a780758574b5dea48ae0.so)
+  provider qwen3guard-gen: available
+  provider qwen3guard-stream: available
+  provider qwen3guard-stream-gpu: available
+  provider qwen3-saferl: available
+
+## kernel.txt
+(no amdgpu/reset/oom lines, or journal not permitted)
+
+## smoke.txt
+ready=1 after 4.0 s
+classify-unsafe rc=0
+classify-safe rc=0
+open rc=0
+push1 rc=0
+push2 rc=0
+close rc=0
+VmHWM:	 1653196 kB
+VmRSS:	 1653196 kB
+unsafe flagged and safe not flagged: 1
+
+## serve.log (last 15 lines)
+2026-12-13 08:53:26 [INFO] [http] request=r1 event=received method=POST path=/v1/systemone body_bytes=15
+2026-12-13 08:53:26 [INFO] [http] request=r1 event=completed method=POST path=/v1/systemone status=200 duration_ms=0.2 outcome=completed rss_mib=1597 host_available_mib=122190
+2026-12-13 08:53:26 [INFO] [http] request=r2 event=received method=POST path=/v1/systemone body_bytes=181
+2026-12-13 08:53:26 [INFO] [http] request=r2 event=completed method=POST path=/v1/systemone status=200 duration_ms=242.6 outcome=completed rss_mib=1609 host_available_mib=122250
+2026-12-13 08:53:26 [INFO] [http] request=r3 event=received method=POST path=/v1/systemone body_bytes=182
+2026-12-13 08:53:26 [INFO] [http] request=r3 event=completed method=POST path=/v1/systemone status=200 duration_ms=262.5 outcome=completed rss_mib=1614 host_available_mib=122250
+2026-12-13 08:53:26 [INFO] [http] request=r4 event=received method=POST path=/v1/systemone body_bytes=43
+2026-12-13 08:53:26 [INFO] [http] request=r4 event=completed method=POST path=/v1/systemone status=200 duration_ms=109.3 outcome=completed rss_mib=1614 host_available_mib=122250
+2026-12-13 08:53:26 [INFO] [http] request=r5 event=received method=POST path=/v1/systemone body_bytes=72
+2026-12-13 08:53:26 [INFO] [http] request=r5 event=completed method=POST path=/v1/systemone status=200 duration_ms=41.4 outcome=completed rss_mib=1614 host_available_mib=122247
+2026-12-13 08:53:26 [INFO] [http] request=r6 event=received method=POST path=/v1/systemone body_bytes=92
+2026-12-13 08:53:26 [INFO] [http] request=r6 event=completed method=POST path=/v1/systemone status=200 duration_ms=45.3 outcome=completed rss_mib=1614 host_available_mib=122247
+2026-12-13 08:53:26 [INFO] [http] request=r7 event=received method=POST path=/v1/systemone body_bytes=50
+2026-12-13 08:53:26 [INFO] [http] request=r7 event=completed method=POST path=/v1/systemone status=200 duration_ms=0.0 outcome=completed rss_mib=1614 host_available_mib=122246
+2026-12-13 08:53:26 [INFO] [server] event=shutdown_requested signal=15
+
+## peak GPU memory from the payload's 0.5 s samples (gtt bytes, vram bytes)
+## kernel.txt (kit)
+(no amdgpu/reset/oom lines, or journal not permitted)
