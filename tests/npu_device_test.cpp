@@ -30,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <gufo/ext/json.hpp>
 #include <mutex>
@@ -116,7 +117,31 @@ json::Value Layer0(const std::string& dir, const bb::Config& cfg, int threads) {
   for (const auto& pr : products) {
     for (const npu::NpuFormat f :
          {npu::NpuFormat::kQ8x2, npu::NpuFormat::kQ8x1, npu::NpuFormat::kBfp16}) {
-      const int id_d = device->Upload(f, pr.n, pr.k, pr.w.data());
+      // A device error (a program that refuses a shape, a full arena) is a
+      // result of this part, not the end of the run: it is reported and
+      // counted, and the later parts still run.
+      const bool q8 = f != npu::NpuFormat::kBfp16;
+      auto device_error = [&](int rows, const char* what) {
+        std::printf("      %-7s %-5s rows %3d: device error: %s\n", pr.name.c_str(),
+                    std::string(npu::FormatName(f)).c_str(), rows, what);
+        json::Value o = json::Value::object();
+        o["product"] = pr.name;
+        o["format"] = std::string(npu::FormatName(f));
+        o["rows"] = rows;
+        o["device_error"] = std::string(what);
+        out.push_back(std::move(o));
+        if (q8)
+          q8_exact = false;
+        else
+          bfp_close = false;
+      };
+      int id_d = -1;
+      try {
+        id_d = device->Upload(f, pr.n, pr.k, pr.w.data());
+      } catch (const std::exception& e) {
+        device_error(0, e.what());
+        continue;
+      }
       const int id_e = emu.Upload(f, pr.n, pr.k, pr.w.data());
       for (const int rows : {1, 7, 16, 200}) {
         std::vector<float> x(static_cast<std::size_t>(rows) * pr.k);
@@ -125,7 +150,12 @@ json::Value Layer0(const std::string& dir, const bb::Config& cfg, int threads) {
         std::vector<float> yd(static_cast<std::size_t>(rows) * pr.n),
             ye(yd.size());
         const auto t0 = std::chrono::steady_clock::now();
-        device->Run(id_d, x.data(), rows, yd.data());
+        try {
+          device->Run(id_d, x.data(), rows, yd.data());
+        } catch (const std::exception& e) {
+          device_error(rows, e.what());
+          continue;
+        }
         const double us =
             std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0)
                 .count();
@@ -172,7 +202,7 @@ double Percentile(std::vector<double> v, double q) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+int Main(int argc, char** argv) {
   std::string out_path;
   int threads = 16, limit = 0;
   for (int i = 1; i < argc; ++i) {
@@ -422,4 +452,17 @@ int main(int argc, char** argv) {
     std::ofstream(out_path) << rep.dump() << "\n";
   std::printf("%s: %d failure(s)\n", failures == 0 ? "OK" : "FAILED", failures);
   return failures == 0 ? 0 : 1;
+}
+
+int main(int argc, char** argv) {
+  // Line-buffered, so a run the device or the kit ends early still leaves
+  // every finished line in the log.
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
+  try {
+    return Main(argc, argv);
+  } catch (const std::exception& e) {
+    std::printf("FAIL  uncaught exception: %s\n", e.what());
+    std::printf("FAILED: %d failure(s) before it\n", failures);
+    return 1;
+  }
 }
