@@ -232,19 +232,20 @@ int main() {
     // The kernel requirements on their own (shapes outside the table).
     bb::Config c = MakeConfig(36, 2560, 32, 8, 9728, true);
     std::string why;
-    Expect(hx::MeetsKernelRequirements(c, &why), "S the 4B shape meets the kernel requirements");
+    bool ok = hx::MeetsKernelRequirements(c, &why);
+    Expect(ok, "S the 4B shape meets the kernel requirements");
     c.head_dim = 64;
-    Expect(!hx::MeetsKernelRequirements(c, &why) && why.find("128") != std::string::npos,
-           "S head_dim 64 refused by the kernels: " + why);
+    ok = !hx::MeetsKernelRequirements(c, &why) && why.find("128") != std::string::npos;
+    Expect(ok, "S head_dim 64 refused by the kernels: " + why);
     c = MakeConfig(36, 2560, 24, 8, 9728, true);
-    Expect(!hx::MeetsKernelRequirements(c, &why) && why.find("3 query heads") != std::string::npos,
-           "S 3 query heads per K/V head refused: " + why);
+    ok = !hx::MeetsKernelRequirements(c, &why) && why.find("3 query heads") != std::string::npos;
+    Expect(ok, "S 3 query heads per K/V head refused: " + why);
     c = MakeConfig(36, 2560, 32, 8, 9720, true);
-    Expect(!hx::MeetsKernelRequirements(c, &why),
-           "S intermediate 9720 refused (gate|up 19440 rows, not a multiple of 128): " + why);
+    ok = !hx::MeetsKernelRequirements(c, &why);
+    Expect(ok, "S intermediate 9720 refused (gate|up 19440 rows, not a multiple of 128): " + why);
     c = MakeConfig(36, 2496, 32, 8, 9728, true);
-    Expect(!hx::MeetsKernelRequirements(c, &why),
-           "S hidden 2496 refused (not a multiple of 128): " + why);
+    ok = !hx::MeetsKernelRequirements(c, &why);
+    Expect(ok, "S hidden 2496 refused (not a multiple of 128): " + why);
   }
 
   // O: output head choice.
@@ -254,26 +255,25 @@ int main() {
     (void)hx::MakeShape(table[1].cfg, &tied, &why);
     (void)hx::MakeShape(table[2].cfg, &untied, &why);
     hx::HeadChoice h;
-    Expect(hx::ChooseHead(tied, true, true, false, &h, &why) &&
-               h.kind == hx::HeadKind::kEmbedding &&
-               h.describe.find("not uploaded") != std::string::npos,
-           "O tied with a stored lm_head: the embedding (" + h.describe + ")");
-    Expect(hx::ChooseHead(tied, true, false, false, &h, &why) &&
-               h.kind == hx::HeadKind::kEmbedding,
-           "O tied without lm_head: the embedding");
-    Expect(hx::ChooseHead(tied, true, true, true, &h, &why) &&
-               h.kind == hx::HeadKind::kStored,
-           "O tied, stored head preferred: lm_head.weight");
-    Expect(hx::ChooseHead(untied, true, true, false, &h, &why) &&
-               h.kind == hx::HeadKind::kStored && h.describe == "lm_head.weight",
-           "O untied: lm_head.weight");
+    bool ok = hx::ChooseHead(tied, true, true, false, &h, &why) &&
+              h.kind == hx::HeadKind::kEmbedding &&
+              h.describe.find("not uploaded") != std::string::npos;
+    Expect(ok, "O tied with a stored lm_head: the embedding (" + h.describe + ")");
+    ok = hx::ChooseHead(tied, true, false, false, &h, &why) &&
+         h.kind == hx::HeadKind::kEmbedding;
+    Expect(ok, "O tied without lm_head: the embedding (" + h.describe + ")");
+    ok = hx::ChooseHead(tied, true, true, true, &h, &why) && h.kind == hx::HeadKind::kStored;
+    Expect(ok, "O tied, stored head preferred: " + h.describe);
+    ok = hx::ChooseHead(untied, true, true, false, &h, &why) &&
+         h.kind == hx::HeadKind::kStored && h.describe == "lm_head.weight";
+    Expect(ok, "O untied: " + h.describe);
     why.clear();
-    Expect(!hx::ChooseHead(untied, true, false, false, &h, &why) &&
-               why.find("lm_head.weight") != std::string::npos,
-           "O untied without lm_head.weight refused: " + why);
-    Expect(hx::ChooseHead(untied, false, false, false, &h, &why) &&
-               h.kind == hx::HeadKind::kNone && h.describe == "none",
-           "O output_head false: none, even untied without lm_head");
+    ok = !hx::ChooseHead(untied, true, false, false, &h, &why) &&
+         why.find("lm_head.weight") != std::string::npos;
+    Expect(ok, "O untied without lm_head.weight refused: " + why);
+    ok = hx::ChooseHead(untied, false, false, false, &h, &why) &&
+         h.kind == hx::HeadKind::kNone && h.describe == "none";
+    Expect(ok, "O output_head false: none, even untied without lm_head");
   }
 
   // W: every shape with every head kind.
@@ -397,9 +397,9 @@ int main() {
       if (std::string(r.id) == "gufoext-qwen3guard-stream-8b") {
         hx::HeadChoice h2;
         std::string why;
-        Expect(!hx::ChooseHead(s, true, ws->Has("lm_head.weight"), false, &h2, &why),
-               "R Stream-8B with an output head is refused (untied, no "
-               "lm_head.weight): " + why);
+        const bool refused = !hx::ChooseHead(s, true, ws->Has("lm_head.weight"), false, &h2, &why);
+        Expect(refused, "R Stream-8B with an output head is refused (untied, no "
+                        "lm_head.weight): " + why);
       }
     }
     std::printf("NOTE  %d real checkpoint(s) checked under %s\n", seen, lib.c_str());
