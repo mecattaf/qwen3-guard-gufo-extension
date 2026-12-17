@@ -15,3 +15,18 @@ Deviations from the plan, recorded for the integration step:
 6. The provider refuses `--guard-backend cpu` and npu, and a host without a gfx1151 GPU or without the sized hip factory.
    Measured for the missing GPU (2026-12-13, kit output `sized-serve-saferl-20261213T073326Z`): `gufo decide` with the GPU hidden
    exits 1 with "serves on the GPU (hip, gfx1151) only, and no usable device was found".
+
+## Text generation compatibility
+
+In Gufo [API 0.3.111](https://github.com/gufo-org/gufo/blob/1669d55ce5bafff8d06dbdddb46647b247c36bf8/src/ext/text.hpp),
+a `TextModelRunner` owns the prefill and decode steps separately. It binds
+per-session state to the host cache, reconciles it after reuse and reports
+resource claims. The SafeRL `Complete` function owns one local state for
+the entire request, computes greedy top-1 itself and returns the completed
+token list. Changing the capability in the manifest alone would neither
+provide these methods nor preserve existing decision clients.
+
+A future text provider should use a separate provider ID, keep the current
+decision route available, and check chat-template tokenization, greedy
+output, cancellation, checkpoint reuse and context limits against a cold
+run on the same weights before advertising chat support.

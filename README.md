@@ -3,7 +3,7 @@
 Runs the Qwen team's safety classifiers
 [Qwen3Guard-Gen-0.6B](https://huggingface.co/Qwen/Qwen3Guard-Gen-0.6B) and
 [Qwen3Guard-Stream-0.6B](https://huggingface.co/Qwen/Qwen3Guard-Stream-0.6B)
-on [gufo](https://github.com/gufo-org/gufo), and, new on this branch, their
+on [gufo](https://github.com/gufo-org/gufo), their
 larger sizes
 [Qwen3Guard-Gen-4B](https://huggingface.co/Qwen/Qwen3Guard-Gen-4B),
 [Qwen3Guard-Gen-8B](https://huggingface.co/Qwen/Qwen3Guard-Gen-8B),
@@ -21,12 +21,19 @@ watches a reply while it is written: it rates the user's prompt once, then
 every token of the reply as it arrives, and flags the reply at the first two
 risky tokens in a row, so a proxy can stop a bad reply early.
 
-**Release 0.3.0 adds Qwen3Guard-Gen-4B and -8B, Qwen3Guard-Stream-4B and -8B
+**Release 0.3.1 targets Gufo extension API 0.3.111** (commit
+[`1669d55c`](https://github.com/gufo-org/gufo/commit/1669d55ce5bafff8d06dbdddb46647b247c36bf8)).
+It declares the HIP runtime, limits compatibility to this API revision
+and makes local checkpoint checks opt-in. The model weights, provider
+interfaces and inference code are unchanged. The device results below
+come from earlier releases on Gufo 0.41.0.
+
+**Release 0.3.0 added Qwen3Guard-Gen-4B and -8B, Qwen3Guard-Stream-4B and -8B
 and Qwen3-4B-SafeRL on the GPU (HIP, gfx1151).** Release 0.2.0 added
 Qwen3Guard-Stream-0.6B on the XDNA NPU to Gen on the GPU, and release 0.1.0
 shipped Gen alone. Nothing is served on the
-CPU: Gen refuses to start without a usable GPU, and Stream refuses the cpu
-backend and starts only with an NPU. `--guard-backend cpu` (Gen) and the CPU
+CPU: Gen refuses to start without a usable GPU, and Stream-0.6B requires
+an NPU. Stream-4B and Stream-8B require the GPU. `--guard-backend cpu` (Gen) and the CPU
 backbone of Stream are test and reference paths, never defaults. Where this
 file says "on the CPU" it describes what the tests ran.
 
@@ -39,7 +46,7 @@ probability gate pass only under the device gates of the 0.6B releases
 
 **This is a preview.** Read "What works today" before you use it.
 
-- **gufo version:** 0.41.0 (06aea4c2), extension API 0.3.76 or newer
+- **Gufo 0.41.0** (06aea4c2) users should keep [0.3.0](https://github.com/mecattaf/qwen3-guard-gufo-extension/tree/v0.3.0).
 - **Tested on:** Linux, on an AMD Strix Halo machine, measured 2026-12-13 under
   Linux 7.4.0-rc6 ([docs/QUALITY.md](docs/QUALITY.md) "Results on the GPU",
   "Results on the NPU" and "Sized models"):
@@ -354,10 +361,12 @@ curl http://127.0.0.1:8080/v1/systemone -d '{"op": "push", "stream_id": "qg-1-..
 
 ### Qwen3-4B-SafeRL: a bounded greedy completion, not a chat endpoint
 
-Qwen3-4B-SafeRL is a safety-aligned chat model. gufo 0.41.0 runs no plain
-Qwen3 dense chat model, and a `text_generation` provider would need a K/V
-decode kernel and the whole chat surface, so this extension serves it
-through the decision endpoint as one bounded greedy completion:
+Qwen3-4B-SafeRL is a safety-aligned chat model. The `qwen3-saferl`
+decision provider returns one bounded greedy completion per call. Existing
+`gufo decide` and `/v1/systemone` clients keep the same request schema.
+The GPU backend recomputes the prefix each step. A text provider would
+also have to implement Gufo's generation state, cache accounting and
+sampling interfaces (see [SafeRL notes](docs/sizes/SAFERL-NOTES.md)).
 
 ```sh
 gufo serve decision --model /path/to/Qwen3-4B-SafeRL
@@ -380,8 +389,7 @@ curl http://127.0.0.1:8080/v1/systemone -d '{
 - OpenAI keys the provider does not implement (`tools`, `temperature`,
   `top_p`, `stop`, `max_tokens`, `stream: true`, ...) are refused by name,
   so a client never gets a silently different behaviour. It is not an
-  OpenAI `/v1/chat/completions` endpoint; a `text_generation` provider with
-  K/V decoding is a later release.
+  OpenAI `/v1/chat/completions` endpoint.
 
 ### How the larger models run, and what it costs
 
@@ -440,14 +448,14 @@ Which gates each model has passed, and on what, is in
 
 ## Install
 
-With gufo 0.41.0 installed, from a checkout of this repository:
+With Gufo and its matching SDK at API 0.3.111 installed, from a checkout of this repository:
 
 ```sh
 gufo extension install /path/to/qwen3-guard-gufo-extension
 ```
 
 This builds the module with gufo's own SDK. The SDK builds no tests; to run
-them, configure a gufo v0.41.0 source tree with this repository as an
+them, configure a Gufo source tree at `1669d55c` with this repository as an
 extension directory:
 
 ```sh
@@ -486,6 +494,13 @@ GUFO_QWEN3_GUARD_SIZED_STREAM_MODEL=/path/to/Qwen3Guard-Stream-4B \
 GUFO_QWEN3_GUARD_SAFERL_MODEL=/path/to/Qwen3-4B-SafeRL \
   ctest --test-dir build -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.'
 ```
+
+The synthetic checks in `sized_probe`, `sized_weights` and `hipx_plan` run
+without any local weights. To check real checkpoint headers too, set
+`GUFO_QWEN3_GUARD_LIBRARY` to a directory containing the `gufoext-*`
+subdirectories listed in [the recipes](docs/RECIPES.md). An unset or
+empty variable disables these extra checks. The hardware payloads require
+an absolute weights directory via that variable or `LIB`.
 
 The sized parity tests (`sized_gen_parity`, `sized_stream_parity`,
 `saferl_parity`) pick their fixture under `tests/fixtures/sizes/` from the
@@ -559,7 +574,7 @@ on 2026-12-13; "Larger models and Qwen3-4B-SafeRL" above). See
 | `gufo::qwen_family` (`families/qwen/text/tokenizer.hpp`) | the Qwen byte-level BPE tokenizer |
 | `gufo::npu` (`<gufo/ext/experimental/npu.hpp>`: `Device`, `Q8Gemm`, `BfpGemm`, `ProbeDevices`, `host::EncodeBfp16Blocks`) | the NPU backend for Stream (`src/backbone/npu/device_gemm.cpp`) and its CPU emulation of the number formats (tests only) |
 
-These may change between gufo releases; this extension is pinned to 0.41.0.
+These may change between gufo releases; 0.3.1 accepts API 0.3.111 only.
 The NPU backend also restates the layout and dispatch rules of gufo's
 `Q8Gemm` and `BfpGemm` (`src/backbone/npu/plan.cpp`) to plan memory; a gufo
 release that changes those programs needs that file checked again.

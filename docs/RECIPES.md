@@ -1,10 +1,19 @@
 # Recipes: build, test and run the sized models (Gen-4B/8B, Stream-4B/8B, SafeRL-4B)
 
-Every command the hardware run needs, with fixed arguments. Placeholders:
+These recipes describe the 0.3.0 qualification on Gufo 0.41.0.
+For 0.3.1, use Gufo at `1669d55c` (API 0.3.111) for the in-tree build
+and the matching SDK for module installs. Make that Gufo executable
+available on PATH or set `GUFO` to its absolute path. Set `SDK` to the SDK
+directory if the executable has no built-in location. The kit uses the
+Python interpreter at `$W/venv/python/bin/python3` unless `PY` is set.
+The scripts also accept `TIME` (GNU time), `CURL` and `CARD` overrides.
+
+Placeholders:
 
 ```sh
 HOST=<compute-host>                       # the machine with the gfx1151 GPU (ssh name)
-W=/var/tmp/gufoext-parity                 # work root on HOST (never its /tmp)
+W=<absolute-work-root>                    # work root on HOST
+LIB=<absolute-weights-root>               # directory holding the gufoext-* checkpoints
 REPO=qwen3-guard-sizes                    # staged checkout name; sibling build dir below
 EXT=$W/$REPO                              # staged checkout on HOST
 B=$EXT.build                              # build dir (a sibling, so rsync --delete keeps it)
@@ -17,7 +26,7 @@ The kit payloads are `tools/hw/sized-*.sh` in this repository. The kit starts a 
 `bash <payload> <out-dir>` and passes no other argument, so the size or model id travels in an
 environment variable (`SIZE`, `MODEL_ID`). Evidence labels: **compiled**, **cpu-tested**,
 **measured** (run on the device), **not run**. Every step of section 4 was run on the GPU on
-2026-12-13 with these exact commands. The results are in [QUALITY.md](QUALITY.md) "Results on
+2026-12-13 with the original kit paths. The results are in [QUALITY.md](QUALITY.md) "Results on
 the GPU (measured, gfx1151, 2026-12-13)" and the kit output directories in [STATUS.md](STATUS.md)
 "Sized models".
 
@@ -61,7 +70,7 @@ If the build is killed by the memory cap, retry once with `JOBS=8`.
 fleet-exec $HOST --cwd $W -- flock -w 3600 $W/locks/ref.lock \
   systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 -- nice -n 10 \
   nix develop $W/sdk/checked-profile --command \
-  $RT -- env HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= CUDA_VISIBLE_DEVICES= \
+  $RT -- env W=$W LIB=$LIB HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= CUDA_VISIBLE_DEVICES= \
   ctest --test-dir $B -L cpu -LE 'gpu|hip|npu' -R '^qwen3_guard\.' --output-on-failure
 ```
 
@@ -76,7 +85,8 @@ picks its fixture from the checkpoint's size; unset or missing is exit 77, skipp
 | `GUFO_QWEN3_GUARD_SIZED_STREAM_MODEL` | `gufoext-qwen3guard-stream-4b` |
 | `GUFO_QWEN3_GUARD_SAFERL_MODEL` | `gufoext-qwen3-4b-saferl` |
 
-The Library root is `/mnt/library/weights` on HOST (read-only NFS; do not copy weights).
+The Library root is `$LIB` on HOST. Set `GUFO_QWEN3_GUARD_LIBRARY=$LIB`
+to include optional checkpoint headers in the synthetic tests.
 The CPU subsets of the plan, `--limit 12` (Gen), `--limit 6` (Stream) and `--limit 4` (SafeRL), are the
 arguments ctest passes; run a binary directly without `--limit` for its whole fixture. With all five
 variables set, the whole CPU suite took 60 minutes on a shared host (`docs/evidence/2026-12-13-ctest-cpu-sizes.txt`).
@@ -88,13 +98,13 @@ bracketed parts, keep the rest):
 
 ```sh
 fleet-exec $HOST --cwd $W -- $RT --allow-gpu /dev/dri/renderD128 -- \
-  env WAIT=3600 [SIZE=4b|8b | MODEL_ID=<id>] \
+  env W=$W LIB=$LIB WAIT=3600 [SIZE=4b|8b | MODEL_ID=<id>] \
   bash --noprofile --norc $K/gpu_job.sh <step-id> $EXT/tools/hw/<payload>.sh <max_s> <need_GiB>
 ```
 
 Launch each job in the background and wait for it to end: a foreground ssh session that is cut takes
 the queued or running job with it. Before `sized-equiv`, read the Gen-0.6B weights once outside the lane
-(`ssh $HOST 'cat /mnt/library/weights/gufoext-qwen3guard-gen-0.6b/*.safetensors > /dev/null'`), so the
+(`ssh $HOST "cat $LIB/gufoext-qwen3guard-gen-0.6b/*.safetensors > /dev/null"`), so the
 job does not hold the GPU while it reads from the network. Every step id starts with `sized-`, so the
 kit's queue counts them as one family.
 
@@ -119,7 +129,7 @@ Run them in this order; stop a model at its first failed gate after one fix atte
 The exact commands (copy, do not edit):
 
 ```sh
-L="fleet-exec $HOST --cwd $W -- $RT --allow-gpu /dev/dri/renderD128 -- env WAIT=3600"
+L="fleet-exec $HOST --cwd $W -- $RT --allow-gpu /dev/dri/renderD128 -- env W=$W LIB=$LIB WAIT=3600"
 G="bash --noprofile --norc $K/gpu_job.sh"
 P=$EXT/tools/hw
 $L $G sized-equiv $P/sized-equiv.sh 600 8
@@ -147,7 +157,7 @@ $L MODEL_ID=qwen3-4b-saferl $G sized-serve-saferl $P/sized-serve.sh 600 16
   conversations, a 64-token push at 256 and 1024 tokens of context, one 1024-token user turn.
 - `sized-saferl.sh`: ctest `qwen3_guard.hipx_saferl` on `gufoext-qwen3-4b-saferl`: top-1 equal 12/12, greedy
   continuation identical on at least 10/12, tokens per second.
-- `sized-serve.sh`: installs the staged checkout with the v0.41.0 SDK into an empty store under the output
+- `sized-serve.sh`: installs the staged checkout with the matching SDK into an empty store under the output
   directory (compiles the module, about 2 minutes), one `gufo decide` request, `gufo serve decision` on
   loopback port 18111 (override with `PORT`), one `POST /v1/systemone`, then every body of
   `tools/eval/sized_smoke.py` for the provider, then a `gufo decide` with the GPU hidden that must fail.
@@ -191,7 +201,7 @@ runs as far as the first device call and stops: the test payloads exit 77 (the s
 `sized-serve` installs the module and then exits 3 with "no usable device" in `serve.txt`:
 
 ```sh
-fleet-exec $HOST --cwd $W -- $RT -- env HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= CUDA_VISIBLE_DEVICES= \
+fleet-exec $HOST --cwd $W -- $RT -- env W=$W LIB=$LIB HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= CUDA_VISIBLE_DEVICES= \
   SIZE=4b bash --noprofile --norc $EXT/tools/hw/sized-gen.sh $W/$REPO.out/sized-gen
 ```
 

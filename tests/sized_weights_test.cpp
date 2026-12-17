@@ -275,38 +275,42 @@ int main() {
   // The real checkpoints of the Library, when present: every shard header
   // opens and every tensor of the config's layer count is there (headers
   // only; no tensor bytes are read).
-  const char* env = std::getenv("GUFO_QWEN3_GUARD_LIBRARY");
-  const fs::path lib = env != nullptr ? env : "/mnt/library/weights";
-  for (const char* id :
-       {"gufoext-qwen3guard-gen-4b", "gufoext-qwen3guard-gen-8b",
-        "gufoext-qwen3guard-stream-4b", "gufoext-qwen3guard-stream-8b",
-        "gufoext-qwen3-4b-saferl"}) {
-    const fs::path d = lib / id;
-    if (!fs::exists(d / "config.json")) {
-      std::printf("SKIP  %s is not in %s\n", id, lib.string().c_str());
-      continue;
-    }
-    gufo::models::qwen3_guard::backbone::Config cfg;
-    err.clear();
-    auto ws = WeightSet::Open(d.string(), &err);
-    bool ok = ws != nullptr &&
-              gufo::models::qwen3_guard::backbone::ReadConfig(d.string(), &cfg, &err);
-    if (ok) {
-      ok = ws->ShardCount() > 1 && ws->Has("model.embed_tokens.weight") &&
-           ws->Has("model.norm.weight");
-      for (int l = 0; ok && l < cfg.layers; ++l) {
-        const std::string p = "model.layers." + std::to_string(l) + ".";
-        for (const char* t : {"self_attn.q_proj.weight", "self_attn.k_proj.weight",
-                              "self_attn.v_proj.weight", "self_attn.o_proj.weight",
-                              "self_attn.q_norm.weight", "self_attn.k_norm.weight",
-                              "mlp.gate_proj.weight", "mlp.up_proj.weight",
-                              "mlp.down_proj.weight", "input_layernorm.weight",
-                              "post_attention_layernorm.weight"})
-          ok = ok && ws->Has(p + t);
+  if (const char* env = std::getenv("GUFO_QWEN3_GUARD_LIBRARY");
+      env != nullptr && *env != '\0') {
+    const fs::path lib = env;
+    for (const char* id :
+         {"gufoext-qwen3guard-gen-4b", "gufoext-qwen3guard-gen-8b",
+          "gufoext-qwen3guard-stream-4b", "gufoext-qwen3guard-stream-8b",
+          "gufoext-qwen3-4b-saferl"}) {
+      const fs::path d = lib / id;
+      if (!fs::exists(d / "config.json")) {
+        std::printf("SKIP  %s is not in %s\n", id, lib.string().c_str());
+        continue;
       }
+      gufo::models::qwen3_guard::backbone::Config cfg;
+      err.clear();
+      auto ws = WeightSet::Open(d.string(), &err);
+      bool ok = ws != nullptr &&
+                gufo::models::qwen3_guard::backbone::ReadConfig(d.string(), &cfg, &err);
+      if (ok) {
+        ok = ws->ShardCount() > 1 && ws->Has("model.embed_tokens.weight") &&
+             ws->Has("model.norm.weight");
+        for (int l = 0; ok && l < cfg.layers; ++l) {
+          const std::string p = "model.layers." + std::to_string(l) + ".";
+          for (const char* t : {"self_attn.q_proj.weight", "self_attn.k_proj.weight",
+                                "self_attn.v_proj.weight", "self_attn.o_proj.weight",
+                                "self_attn.q_norm.weight", "self_attn.k_norm.weight",
+                                "mlp.gate_proj.weight", "mlp.up_proj.weight",
+                                "mlp.down_proj.weight", "input_layernorm.weight",
+                                "post_attention_layernorm.weight"})
+            ok = ok && ws->Has(p + t);
+        }
+      }
+      Expect(ok, std::string("real ") + id + " opens with every layer tensor: " +
+                     err);
     }
-    Expect(ok, std::string("real ") + id + " opens with every layer tensor: " +
-                   err);
+  } else {
+    std::printf("SKIP  real checkpoints (GUFO_QWEN3_GUARD_LIBRARY unset)\n");
   }
 
   std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "OK", failures,

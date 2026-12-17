@@ -1,8 +1,7 @@
 // CPU test of the sized GPU backend's host planning (src/backbone/hipx:
 // shape.hpp, plan.{hpp,cpp}). No GPU and no tensor data: synthetic configs,
 // and the config.json and safetensors headers of the real checkpoints when
-// they are present under GUFO_QWEN3_GUARD_LIBRARY (default
-// /mnt/library/weights; an absent one is skipped).
+// GUFO_QWEN3_GUARD_LIBRARY is set. Absent checkpoints are skipped.
 //
 //   S  shapes: the three size-table shapes are accepted with the expected
 //      widths, pitches and group; shapes outside the table, and shapes that
@@ -309,9 +308,9 @@ int main() {
   }
 
   // R: the real checkpoints (headers only).
-  {
-    const char* env = std::getenv("GUFO_QWEN3_GUARD_LIBRARY");
-    const std::string lib = env != nullptr ? env : "/mnt/library/weights";
+  if (const char* env = std::getenv("GUFO_QWEN3_GUARD_LIBRARY");
+      env != nullptr && *env != '\0') {
+    const std::string lib = env;
     const Real reals[] = {
         {"gufoext-qwen3guard-gen-0.6b", true, hx::HeadKind::kEmbedding, "0.6b",
          1236140288ULL},
@@ -403,6 +402,8 @@ int main() {
       }
     }
     std::printf("NOTE  %d real checkpoint(s) checked under %s\n", seen, lib.c_str());
+  } else {
+    std::printf("SKIP  real checkpoints (GUFO_QWEN3_GUARD_LIBRARY unset)\n");
   }
 
   // L: row layout and forwards.

@@ -1,25 +1,15 @@
-# Registry entry (draft)
+# Registry history
 
-> Release 0.3.0 (2026-12-13): `qwen3_guard.json` here is the entry of open
-> registry PR #84 (releases 0.2.0 and 0.1.0, licence `MIT AND Apache-2.0`,
-> catalogue fields as there) with release 0.3.0 added on top. All five
-> larger models passed their GPU gates, so all five stay in the release
-> ([../docs/QUALITY.md](../docs/QUALITY.md) "Results on the GPU (measured,
-> gfx1151, 2026-12-13)"). The revision and digest are set in the registry
-> PR from the tagged public commit and a clean fetch of it (an entry cannot
-> name the commit that contains it), so this file is left out of the
-> release commit. Changed from #84 besides the release: `description` names
-> the new models, and `base_model` is `Qwen3Guard 0.6B, 4B, 8B`
-> (Qwen3-4B-SafeRL shares the Qwen3-4B body of Qwen3Guard-4B).
-> `quantization` stays `["BF16", "Q8_0 x2 (NPU)"]`: the larger models run
-> their BF16 weights as published.
+[Registry PR #84](https://github.com/gufo-org/gufo-extension/pull/84)
+published releases 0.1.0 through 0.3.0. The
+[registry entry](https://github.com/gufo-org/gufo-extension/blob/main/extensions/qwen3_guard.json)
+tracks release revisions and digests. The 0.3.1 catalogue should name
+Qwen3-4B-SafeRL alongside the Qwen3Guard families. Its provider uses the
+decision interface for a bounded greedy completion.
 
-> Release note: the draft entry `qwen3_guard.json` that this file describes was removed at 0.1.0. An entry cannot name the commit that contains it; the final entry is `extensions/qwen3_guard.json` in gufo-org/gufo-extension. The draft's notes below are historical.
+## Original review notes
 
-
-`qwen3_guard.json` is the entry this extension would add to
-gufo-org/gufo-extension as `extensions/qwen3_guard.json`. It is a draft and
-has not been submitted.
+The following notes describe an early draft, before submission.
 
 Catalogue fields (required since the registry's rule #71, commit
 `8790aee`, 2026-12-10), with what they rest on:

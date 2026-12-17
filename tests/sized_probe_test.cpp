@@ -2,7 +2,7 @@
 // case (single file and shards; Gen 0.6B, 4B, 8B; Stream 0.6B (NPU claim),
 // 4B, 8B; SafeRL; plain Qwen3-4B; the reranker; unsupported shapes; missing
 // weights; misleading directory names) and, when present, the real
-// checkpoints under GUFO_QWEN3_GUARD_LIBRARY (default /mnt/library/weights).
+// checkpoints under GUFO_QWEN3_GUARD_LIBRARY when set.
 // Weights files here are placeholders: the probes read headers of config and
 // text files only.
 #include <cstdio>
@@ -208,31 +208,35 @@ int main() {
   fs::remove_all(base, ec);
 
   // The real checkpoints, when the Library has them.
-  const char* env = std::getenv("GUFO_QWEN3_GUARD_LIBRARY");
-  const fs::path lib = env != nullptr ? env : "/mnt/library/weights";
-  struct Real {
-    const char* dir;
-    const char* claims;
-  };
-  const Real reals[] = {{"gufoext-qwen3guard-gen-0.6b", "g"},
-                        {"gufoext-qwen3guard-gen-4b", "g"},
-                        {"gufoext-qwen3guard-gen-8b", "g"},
-                        {"gufoext-qwen3guard-stream-4b", "u"},
-                        {"gufoext-qwen3guard-stream-8b", "u"},
-                        {"gufoext-qwen3-4b-saferl", "r"},
-                        {"gufoext-qwen3-reranker-8b", ""},
-                        {"gufoext-qwen3-reranker-0.6b", ""}};
-  int present = 0;
-  for (const Real& r : reals) {
-    const fs::path d = lib / r.dir;
-    if (!fs::exists(d / "config.json")) {
-      std::printf("SKIP  %s is not in %s\n", r.dir, lib.string().c_str());
-      continue;
+  if (const char* env = std::getenv("GUFO_QWEN3_GUARD_LIBRARY");
+      env != nullptr && *env != '\0') {
+    const fs::path lib = env;
+    struct Real {
+      const char* dir;
+      const char* claims;
+    };
+    const Real reals[] = {{"gufoext-qwen3guard-gen-0.6b", "g"},
+                          {"gufoext-qwen3guard-gen-4b", "g"},
+                          {"gufoext-qwen3guard-gen-8b", "g"},
+                          {"gufoext-qwen3guard-stream-4b", "u"},
+                          {"gufoext-qwen3guard-stream-8b", "u"},
+                          {"gufoext-qwen3-4b-saferl", "r"},
+                          {"gufoext-qwen3-reranker-8b", ""},
+                          {"gufoext-qwen3-reranker-0.6b", ""}};
+    int present = 0;
+    for (const Real& r : reals) {
+      const fs::path d = lib / r.dir;
+      if (!fs::exists(d / "config.json")) {
+        std::printf("SKIP  %s is not in %s\n", r.dir, lib.string().c_str());
+        continue;
+      }
+      ++present;
+      ExpectClaims(d, r.claims, std::string("real ") + r.dir);
     }
-    ++present;
-    ExpectClaims(d, r.claims, std::string("real ") + r.dir);
+    std::printf("real checkpoints checked: %d\n", present);
+  } else {
+    std::printf("SKIP  real checkpoints (GUFO_QWEN3_GUARD_LIBRARY unset)\n");
   }
-  std::printf("real checkpoints checked: %d\n", present);
 
   std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "OK", failures,
               failures == 1 ? "" : "s");

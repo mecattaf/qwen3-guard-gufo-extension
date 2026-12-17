@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # CPU-only kit payload: one FP32 reference capture of the sized models.
 # Launched through the kit's CPU lane (see docs/RECIPES.md and tools/reference/README):
-#   env LANE=cpu WAIT=3600 KIND=<gen|stream|saferl> MODEL_ID=<library id> REVISION=<sha> \
+#   env W=<work-root> LIB=<weights-root> LANE=cpu WAIT=3600 KIND=<gen|stream|saferl> MODEL_ID=<library id> REVISION=<sha> \
 #       bash gpu_job.sh <step> this-script <max_s> <need_GiB>
 # $1 = kit output directory. Results land in $1/ref/reference.json and are copied to
 # $REF_DEST (default: <stage>.ref/$KIND-$SIZE). No GPU or NPU is opened.
 set -u
 OUT=$1
-W=/var/tmp/gufoext-parity
+W=${W:?set W to the kit work root}
+LIB=${LIB:-${GUFO_QWEN3_GUARD_LIBRARY:?set LIB or GUFO_QWEN3_GUARD_LIBRARY to the weights root}}
 EXT=${EXT:-$W/qwen3-guard-sizes-refs}
 KIND=${KIND:?KIND}
 MODEL_ID=${MODEL_ID:?MODEL_ID}
-MODEL=/mnt/library/weights/$MODEL_ID
+MODEL=$LIB/$MODEL_ID
 THREADS=${THREADS:-16}
 case "$KIND" in
   gen)    PY=$W/venv/python/bin/python3;     SCRIPT=gen_reference.py

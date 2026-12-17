@@ -4,19 +4,29 @@
 # environment variables: SIZE (4b|8b) for sized-gen and sized-stream, and
 # MODEL_ID for sized-serve. A second positional argument is accepted too.
 #
-# Overridable for tests of the payloads themselves: W (work root), EXT (staged
-# checkout), B (build dir), LIB (weights root), CARD (drm device directory).
-
-W=${W:-/var/tmp/gufoext-parity}
-EXT=${EXT:-$W/qwen3-guard-sizes}
+# Require an explicit weights root. A payload changes directory to its
+# output before reading checkpoints, so relative roots are ambiguous.
+LIB=${LIB:-${GUFO_QWEN3_GUARD_LIBRARY:-}}
+case "$LIB" in
+  /*) ;;
+  *) echo "set LIB or GUFO_QWEN3_GUARD_LIBRARY to an absolute weights directory" >&2; exit 2 ;;
+esac
+# Keep the original kit layout when W is set. Otherwise use this checkout
+# and PATH. EXT, B, PY and the tool names can be overridden individually.
+if [ -n "${W:-}" ]; then
+  EXT=${EXT:-$W/qwen3-guard-sizes}
+  PY=${PY:-$W/venv/python/bin/python3}
+fi
+EXT=${EXT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 B=${B:-$EXT.build}
 T=$B/extensions/build/qwen3_guard/build
-LIB=${LIB:-/mnt/library/weights}
-PY=${PY:-$W/venv/python/bin/python3}
-TIME=${TIME:-/run/current-system/sw/bin/time}
-CURL=${CURL:-/run/current-system/sw/bin/curl}
-GUFO=${GUFO:-$W/sdk/gufo-0.41.0/bin/gufo}
-SDK=${SDK:-$W/sdk/gufo-0.41.0-sdk/lib/gufo/sdk}
+PY=${PY:-python3}
+TIME=${TIME:-time}
+CURL=${CURL:-curl}
+GUFO=${GUFO:-gufo}
+if [ -n "${SDK:-}" ]; then
+  export GUFO_SDK_DIR="$SDK"
+fi
 HW=$EXT/tools/hw
 
 # The drm card that has the GTT counters (card1 on the target host).
@@ -31,6 +41,7 @@ fi
 sz_out() {
   OUT=${1:?kit output directory as the first argument}
   mkdir -p "$OUT" && cd "$OUT" || exit 1
+  OUT=$PWD
 }
 
 # sz_model ID: the Library directory of a weights id, or exit 2.

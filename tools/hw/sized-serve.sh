@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Step sized-serve: the installed module of one model, end to end.
-#   1. `gufo extension install` of the staged checkout with the v0.41.0 SDK
+#   1. `gufo extension install` of the staged checkout with the matching Gufo SDK
 #      into an empty store and HOME under $1/modules (compiles the module).
 #   2. one `gufo decide` request on the GPU default (no --guard-backend).
 #   3. `gufo serve decision` on a loopback port, one POST /v1/systemone, then
@@ -57,7 +57,7 @@ sz_sample "$OUT/serve.mem.tsv"
 
 # 1. install
 t=$(date +%s.%N)
-env HOME="$MOD/home" GUFO_SDK_DIR="$SDK" GUFO_EXTENSIONS_DIR="$MOD/store" \
+env HOME="$MOD/home" GUFO_EXTENSIONS_DIR="$MOD/store" \
   CMAKE_BUILD_PARALLEL_LEVEL=16 "$GUFO" extension install "$EXT" --yes > "$OUT/install.log" 2>&1
 INSTALL_RC=$?
 INSTALL_S=$(awk -v a="$t" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}')

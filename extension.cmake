@@ -459,7 +459,7 @@ if(TARGET qwen3_guard_sized_weights_test)
 endif()
 if(TARGET qwen3_guard_sized_probe_test)
   # Synthetic directories always; the real checkpoints under
-  # GUFO_QWEN3_GUARD_LIBRARY (default /mnt/library/weights) when present.
+  # GUFO_QWEN3_GUARD_LIBRARY only when explicitly selected.
   add_test(NAME qwen3_guard.sized_probe COMMAND qwen3_guard_sized_probe_test)
   set_tests_properties(qwen3_guard.sized_probe PROPERTIES
     LABELS "qwen3_guard;cpu;sizes;probe")
