@@ -21,10 +21,16 @@ watches a reply while it is written: it rates the user's prompt once, then
 every token of the reply as it arrives, and flags the reply at the first two
 risky tokens in a row, so a proxy can stop a bad reply early.
 
-**Release 0.3.1 targets Gufo extension API 0.3.111** (commit
+**Release 0.3.2 declares Gufo extension API 0.3.111 or later.** The manifest
+states only the floor, so later 0.3 Gufo revisions accept it. There is no code
+change. The extension includes Gufo experimental and family headers (see
+"Experimental gufo interfaces"), which Gufo may change; if one does, a later
+release fixes the build.
+
+**Release 0.3.1 targeted Gufo extension API 0.3.111** (commit
 [`1669d55c`](https://github.com/gufo-org/gufo/commit/1669d55ce5bafff8d06dbdddb46647b247c36bf8)).
-It declares the HIP runtime, limits compatibility to this API revision
-and makes local checkpoint checks opt-in. The model weights, provider
+It declared the HIP runtime, limited compatibility to this API revision
+and made local checkpoint checks opt-in. The model weights, provider
 interfaces and inference code are unchanged. The device results below
 come from earlier releases on Gufo 0.41.0.
 
@@ -448,7 +454,7 @@ Which gates each model has passed, and on what, is in
 
 ## Install
 
-With Gufo and its matching SDK at API 0.3.111 installed, from a checkout of this repository:
+With Gufo and its matching SDK at API 0.3.111 or later installed, from a checkout of this repository:
 
 ```sh
 gufo extension install /path/to/qwen3-guard-gufo-extension
@@ -574,7 +580,8 @@ on 2026-12-13; "Larger models and Qwen3-4B-SafeRL" above). See
 | `gufo::qwen_family` (`families/qwen/text/tokenizer.hpp`) | the Qwen byte-level BPE tokenizer |
 | `gufo::npu` (`<gufo/ext/experimental/npu.hpp>`: `Device`, `Q8Gemm`, `BfpGemm`, `ProbeDevices`, `host::EncodeBfp16Blocks`) | the NPU backend for Stream (`src/backbone/npu/device_gemm.cpp`) and its CPU emulation of the number formats (tests only) |
 
-These may change between gufo releases; 0.3.1 accepts API 0.3.111 only.
+These may change between gufo releases; 0.3.2 declares API 0.3.111 or later, so a Gufo
+revision that changes them can break the build until a later release fixes it.
 The NPU backend also restates the layout and dispatch rules of gufo's
 `Q8Gemm` and `BfpGemm` (`src/backbone/npu/plan.cpp`) to plan memory; a gufo
 release that changes those programs needs that file checked again.

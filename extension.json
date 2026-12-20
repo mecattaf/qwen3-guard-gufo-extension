@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "name": "qwen3_guard",
-  "version": "0.3.1",
-  "api_version": ">= 0.3.111, < 0.3.112",
+  "version": "0.3.2",
+  "api_version": ">= 0.3.111",
   "packages": [
     { "nix": "rocmPackages.clr" }
   ],

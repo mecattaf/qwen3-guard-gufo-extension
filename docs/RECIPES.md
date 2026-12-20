@@ -1,7 +1,7 @@
 # Recipes: build, test and run the sized models (Gen-4B/8B, Stream-4B/8B, SafeRL-4B)
 
 These recipes describe the 0.3.0 qualification on Gufo 0.41.0.
-For 0.3.1, use Gufo at `1669d55c` (API 0.3.111) for the in-tree build
+For 0.3.1 and 0.3.2 (no code change between them), use Gufo at `1669d55c` (API 0.3.111) for the in-tree build
 and the matching SDK for module installs. Make that Gufo executable
 available on PATH or set `GUFO` to its absolute path. Set `SDK` to the SDK
 directory if the executable has no built-in location. The kit uses the
