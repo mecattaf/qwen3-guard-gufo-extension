@@ -4,7 +4,7 @@
 # and everything builds without an NPU. External extensions include only
 # their own directory and Gufo's public <gufo/ext/...> headers, and link
 # gufo_ext_runtime plus gufo::qwen_family (Gufo's Qwen tokenizer; an
-# experimental header, see README "Gufo compatibility") and the C++ threads
+# experimental header, see README "Experimental gufo interfaces") and the C++ threads
 # library; the hip target also links gufo_ext_hip and hip::host. The npu
 # target uses <gufo/ext/experimental/npu.hpp>, whose gufo::npu symbols the
 # gufo executable exports (modules resolve them there; the test executables
