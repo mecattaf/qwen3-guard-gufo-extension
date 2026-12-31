@@ -21,9 +21,9 @@ watches a reply while it is written: it rates the user's prompt once, then
 every token of the reply as it arrives, and flags the reply at the first two
 risky tokens in a row, so a proxy can stop a bad reply early.
 
-**Release 0.3.2 declares Gufo extension API 0.3.111 or later.** The manifest
+**Release 0.3.3 declares Gufo extension API 0.3.111 or later.** The manifest
 states only the floor, so later 0.3 Gufo revisions accept it. There is no code
-change. The extension includes Gufo experimental and family headers (see
+change since 0.3.1; 0.3.3 was built and benchmarked on Gufo 0.46.0 (`bfb658d4`). The extension includes Gufo experimental and family headers (see
 "Experimental gufo interfaces"), which Gufo may change; if one does, a later
 release fixes the build.
 
@@ -580,7 +580,7 @@ on 2026-12-13; "Larger models and Qwen3-4B-SafeRL" above). See
 | `gufo::qwen_family` (`families/qwen/text/tokenizer.hpp`) | the Qwen byte-level BPE tokenizer |
 | `gufo::npu` (`<gufo/ext/experimental/npu.hpp>`: `Device`, `Q8Gemm`, `BfpGemm`, `ProbeDevices`, `host::EncodeBfp16Blocks`) | the NPU backend for Stream (`src/backbone/npu/device_gemm.cpp`) and its CPU emulation of the number formats (tests only) |
 
-These may change between gufo releases; 0.3.2 declares API 0.3.111 or later, so a Gufo
+These may change between gufo releases; 0.3.3 declares API 0.3.111 or later, so a Gufo
 revision that changes them can break the build until a later release fixes it.
 The NPU backend also restates the layout and dispatch rules of gufo's
 `Q8Gemm` and `BfpGemm` (`src/backbone/npu/plan.cpp`) to plan memory; a gufo
