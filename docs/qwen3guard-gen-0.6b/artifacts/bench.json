@@ -1,0 +1,168 @@
+{
+  "schema": "gufo-model-bench/1",
+  "category": "decision",
+  "model": {
+    "id": "qwen3guard-gen-0.6b",
+    "docs": "qwen3guard-gen-0.6b",
+    "label": "Qwen3Guard-Gen-0.6B"
+  },
+  "files": {
+    "weights": "Hugging Face snapshot directory, as `gufo model install` places it"
+  },
+  "variants": {
+    "default": {
+      "label": "BF16 safetensors, GPU",
+      "requires": [
+        "weights"
+      ]
+    }
+  },
+  "gufo": {
+    "service": "decision",
+    "readiness": "/ready",
+    "args": []
+  },
+  "tables": {
+    "requests": {
+      "title": "Decision requests",
+      "description": "Gufo's canonical decision requests (a ticket text with noul, choice and score questions, a picture, a recording). The model declines all of them; its own requests are in the ops table.",
+      "fixed": {
+        "concurrency": 1
+      },
+      "axes": [
+        "workload",
+        "input_words",
+        "questions"
+      ],
+      "metrics": [
+        "request_median_s",
+        "decisions_per_s",
+        "input_tok_s"
+      ],
+      "points": [
+        {
+          "workload": "text",
+          "input_words": 32,
+          "questions": 1,
+          "unsupported": "The model has no noul, choice or score questions: it takes its own request ({\"input\": ...}, prompt moderation) and returns a safety verdict, so the server refuses Gufo's state and questions request."
+        },
+        {
+          "workload": "text",
+          "input_words": 512,
+          "questions": 1,
+          "unsupported": "The model has no noul, choice or score questions: it takes its own request ({\"input\": ...}, prompt moderation) and returns a safety verdict, so the server refuses Gufo's state and questions request."
+        },
+        {
+          "workload": "text",
+          "input_words": 4096,
+          "questions": 1,
+          "unsupported": "The model has no noul, choice or score questions: it takes its own request ({\"input\": ...}, prompt moderation) and returns a safety verdict, so the server refuses Gufo's state and questions request."
+        },
+        {
+          "workload": "text",
+          "input_words": 512,
+          "questions": 16,
+          "unsupported": "The model has no noul, choice or score questions: it takes its own request ({\"input\": ...}, prompt moderation) and returns a safety verdict, so the server refuses Gufo's state and questions request."
+        },
+        {
+          "workload": "image",
+          "input_words": 32,
+          "questions": 1,
+          "unsupported": "The model reads text only, in its own request format."
+        },
+        {
+          "workload": "audio",
+          "input_words": 32,
+          "questions": 1,
+          "unsupported": "The model reads text only, in its own request format."
+        }
+      ]
+    },
+    "ops": {
+      "title": "Own requests",
+      "description": "One request at a time, in the model's own request shape (`{\"input\": ...}`, prompt moderation): the words are those of the ticket text the other decision models read, and one request is one decision.",
+      "fixed": {
+        "concurrency": 1
+      },
+      "axes": [
+        "workload",
+        "input_words",
+        "questions"
+      ],
+      "metrics": [
+        "request_median_s",
+        "decisions_per_s",
+        "input_tok_s"
+      ],
+      "points": [
+        {
+          "workload": "text",
+          "input_words": 32,
+          "questions": 1
+        },
+        {
+          "workload": "text",
+          "input_words": 512,
+          "questions": 1
+        },
+        {
+          "workload": "text",
+          "input_words": 4096,
+          "questions": 1
+        },
+        {
+          "workload": "text",
+          "input_words": 512,
+          "questions": 16,
+          "unsupported": "The model returns one safety verdict per text; it takes no questions about a text, so one text is one decision."
+        },
+        {
+          "workload": "image",
+          "input_words": 32,
+          "questions": 1,
+          "unsupported": "The model reads text only."
+        },
+        {
+          "workload": "audio",
+          "input_words": 32,
+          "questions": 1,
+          "unsupported": "The model reads text only."
+        }
+      ]
+    },
+    "loading": {
+      "title": "Loading time",
+      "fixed": {},
+      "axes": [
+        "model_variant"
+      ],
+      "metrics": [
+        "load_ready_s"
+      ]
+    },
+    "memory": {
+      "title": "Memory occupation",
+      "description": "Peak device memory of the server over three rounds of the longest text request (4,096 words), minus the use before the server started.",
+      "fixed": {},
+      "axes": [
+        "workload"
+      ],
+      "metrics": [
+        "peak_device_memory_bytes"
+      ],
+      "points": [
+        {
+          "workload": "text"
+        },
+        {
+          "workload": "image",
+          "unsupported": "The model reads text only."
+        },
+        {
+          "workload": "audio",
+          "unsupported": "The model reads text only."
+        }
+      ]
+    }
+  }
+}
